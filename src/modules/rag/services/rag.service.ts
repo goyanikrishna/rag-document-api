@@ -300,7 +300,11 @@ async function queryDocumentStream(
  * Queries across ALL documents belonging to the authenticated user.
  * userId is required — unauthenticated access is not permitted.
  */
-async function queryUserDocuments(userId: string, question: string): Promise<IQueryResponse> {
+async function queryUserDocuments(
+  userId: string,
+  question: string,
+  source: 'DASHBOARD' | 'WIDGET' = 'DASHBOARD',
+): Promise<IQueryResponse> {
   logger.info(`RAG Service: Processing multi-document query for user: ${userId}`);
 
   try {
@@ -313,7 +317,7 @@ async function queryUserDocuments(userId: string, question: string): Promise<IQu
     if (matches.length === 0) {
       const fallbackAnswer = "I couldn't find that information in your uploaded documents.";
       await queryHistoryRepository
-        .create({ userId, documentId: null, question, answer: fallbackAnswer })
+        .create({ userId, documentId: null, question, answer: fallbackAnswer, source })
         .catch(() => {});
       return {
         answer: fallbackAnswer,
@@ -327,7 +331,7 @@ async function queryUserDocuments(userId: string, question: string): Promise<IQu
 
     // Save history
     await queryHistoryRepository
-      .create({ userId, documentId: null, question, answer })
+      .create({ userId, documentId: null, question, answer, source })
       .catch((err) => {
         logger.error(`Failed to save multi-doc query history: ${err.message}`);
       });
@@ -354,7 +358,7 @@ async function queryUserDocuments(userId: string, question: string): Promise<IQu
         error?.message ||
         'AI quota or rate limit exceeded. Please wait a few moments and try again.';
       await queryHistoryRepository
-        .create({ userId, documentId: null, question, answer: rateLimitAnswer })
+        .create({ userId, documentId: null, question, answer: rateLimitAnswer, source })
         .catch(() => {});
     }
     throw error;
@@ -368,6 +372,7 @@ async function queryUserDocuments(userId: string, question: string): Promise<IQu
 async function queryUserDocumentsStream(
   userId: string,
   question: string,
+  source: 'DASHBOARD' | 'WIDGET' = 'DASHBOARD',
 ): Promise<{ stream: AsyncGenerator<string, void, unknown>; sources: any[] }> {
   try {
     const queryEmbedding = await embeddingProvider.generateEmbedding(question);
@@ -379,7 +384,7 @@ async function queryUserDocumentsStream(
     if (matches.length === 0) {
       const fallbackAnswer = "I couldn't find that information in your uploaded documents.";
       await queryHistoryRepository
-        .create({ userId, documentId: null, question, answer: fallbackAnswer })
+        .create({ userId, documentId: null, question, answer: fallbackAnswer, source })
         .catch(() => {});
 
       async function* emptyGenerator() {
@@ -416,14 +421,14 @@ async function queryUserDocumentsStream(
             streamChunkError?.message ||
             'AI quota or rate limit exceeded. Please wait a few moments and try again.';
           await queryHistoryRepository
-            .create({ userId, documentId: null, question, answer: rateLimitAnswer })
+            .create({ userId, documentId: null, question, answer: rateLimitAnswer, source })
             .catch(() => {});
         }
         throw streamChunkError;
       } finally {
         if (fullAnswer.trim().length > 0) {
           await queryHistoryRepository
-            .create({ userId, documentId: null, question, answer: fullAnswer.trim() })
+            .create({ userId, documentId: null, question, answer: fullAnswer.trim(), source })
             .catch((err) => {
               logger.error(`Failed to save multi-doc stream query history: ${err.message}`);
             });
@@ -453,7 +458,7 @@ async function queryUserDocumentsStream(
         error?.message ||
         'AI quota or rate limit exceeded. Please wait a few moments and try again.';
       await queryHistoryRepository
-        .create({ userId, documentId: null, question, answer: rateLimitAnswer })
+        .create({ userId, documentId: null, question, answer: rateLimitAnswer, source })
         .catch(() => {});
     }
     throw error;

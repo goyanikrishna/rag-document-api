@@ -6,9 +6,9 @@ This guide is designed for frontend developers integrating with the **Document I
 
 ## Quick Reference
 
-- **Base URL**: `http://localhost:8000/api`
-- **Interactive Swagger Docs**: `http://localhost:8000/api-docs`
-- **OpenAPI JSON Spec**: `http://localhost:8000/api-docs.json`
+- **Base URL**: `http://localhost:8001/api`
+- **Interactive Swagger Docs**: `http://localhost:8001/api-docs`
+- **OpenAPI JSON Spec**: `http://localhost:8001/api-docs.json`
 
 ---
 
@@ -133,7 +133,7 @@ To view or download the raw physical document file binary (PDF, DOCX, TXT):
 
 ```javascript
 async function fetchDocumentFileBlob(documentId) {
-  const response = await fetch(`http://localhost:8000/api/documents/${documentId}/file`, {
+  const response = await fetch(`http://localhost:8001/api/documents/${documentId}/file`, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${localStorage.getItem('token')}`,
@@ -161,7 +161,7 @@ async function fetchQueryHistory(documentId = null, page = 1, limit = 20) {
   const params = new URLSearchParams({ page, limit });
   if (documentId) params.append('document_id', documentId);
 
-  const response = await fetch(`http://localhost:8000/api/rag/history?${params}`, {
+  const response = await fetch(`http://localhost:8001/api/rag/history?${params}`, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${localStorage.getItem('token')}`,
@@ -182,8 +182,8 @@ To stream LLM responses in real-time (`stream: true`):
 ```javascript
 async function queryWithStreaming(question, documentId = null) {
   const url = documentId
-    ? `http://localhost:8000/api/rag/${documentId}/query`
-    : `http://localhost:8000/api/rag/query`;
+    ? `http://localhost:8001/api/rag/${documentId}/query`
+    : `http://localhost:8001/api/rag/query`;
 
   const response = await fetch(url, {
     method: 'POST',
@@ -220,4 +220,20 @@ async function queryWithStreaming(question, documentId = null) {
     }
   }
 }
+```
+
+
+---
+
+## Embeddable Chat Widget Integration
+
+Registered users can manage their embeddable chat widget via:
+- `GET /api/widget/settings` — Retrieve `widget_key`, settings, and ready-to-copy `<script>` tag
+- `PATCH /api/widget/settings` — Update `widget_enabled`, `widget_title`, `welcome_message`, `primary_color`, and `allowed_origins`
+- `POST /api/widget/rotate-key` — Rotate the encrypted `widget_key`
+
+Any external website can embed the floating Q&A chat modal by pasting the generated `<script>` tag:
+
+```html
+<script src="https://your-api-domain/widget.js" data-widget-key="wk_..." defer></script>
 ```

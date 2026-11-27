@@ -13,6 +13,12 @@ model User {
   email          String         @unique
   name           String
   password       String
+  widgetKey      String?        @unique @map("widget_key")
+  widgetEnabled  Boolean        @default(true) @map("widget_enabled")
+  widgetTitle    String         @default("Ask AI Assistant") @map("widget_title")
+  welcomeMessage String         @default("Hi! Ask me anything about our documents.") @map("welcome_message")
+  primaryColor   String         @default("#2563eb") @map("primary_color")
+  allowedOrigins String[]       @default([]) @map("allowed_origins")
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
   documents      Document[]
@@ -61,6 +67,7 @@ model QueryHistory {
   documentId String?   @map("document_id") @db.Uuid
   question   String
   answer     String    @db.Text
+  source     String    @default("DASHBOARD")
   createdAt  DateTime  @default(now()) @map("created_at")
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)

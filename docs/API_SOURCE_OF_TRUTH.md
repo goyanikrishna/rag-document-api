@@ -396,3 +396,76 @@ If an error occurs mid-stream:
 event: error
 data: {"message":"Human-readable error description"}
 ```
+
+
+---
+
+## 5. Embeddable Widget Module
+
+### 5.1 Get Widget Settings & Embed Script
+- **Endpoint**: `GET /api/widget/settings`
+- **Auth**: Bearer JWT required
+- **Success (`200`)**:
+```json
+{
+  "success": true,
+  "status": 200,
+  "message": "Widget settings retrieved successfully.",
+  "data": {
+    "widget_key": "wk_...",
+    "widget_enabled": true,
+    "widget_title": "Ask AI Assistant",
+    "welcome_message": "Hi! Ask me anything about our documents.",
+    "primary_color": "#2563eb",
+    "allowed_origins": [],
+    "embed_script": "<script src=\"https://your-api-domain/widget.js\" data-widget-key=\"wk_...\" defer></script>"
+  }
+}
+```
+
+### 5.2 Update Widget Settings
+- **Endpoint**: `PATCH /api/widget/settings`
+- **Auth**: Bearer JWT required
+- **Request Body** (at least one field required):
+  - `widget_enabled` (boolean, optional)
+  - `widget_title` (string, 1–80 chars, optional)
+  - `welcome_message` (string, 1–300 chars, optional)
+  - `primary_color` (hex string `#RGB` or `#RRGGBB`, optional)
+  - `allowed_origins` (string[], max 20 items, optional; empty allows all origins)
+- **Success (`200`)**: Same shape as `GET /api/widget/settings`.
+
+### 5.3 Rotate Widget Key
+- **Endpoint**: `POST /api/widget/rotate-key`
+- **Auth**: Bearer JWT required
+- **Purpose**: Generates a new AES-256-GCM encrypted `widget_key` and immediately invalidates the previous key.
+- **Success (`200`)**: Same shape as `GET /api/widget/settings`.
+
+### 5.4 Serve Embeddable JavaScript Widget (Public)
+- **Endpoint**: `GET /widget.js`
+- **Auth**: Public (no JWT)
+- **Response**: `application/javascript` self-contained Shadow DOM chat widget.
+
+### 5.5 Get Public Widget Config (Public)
+- **Endpoint**: `GET /api/widget/:widgetKey/config`
+- **Auth**: Public (enforces `widget_enabled` and `allowed_origins` if configured)
+- **Success (`200`)**:
+```json
+{
+  "success": true,
+  "status": 200,
+  "message": "Widget configuration retrieved successfully.",
+  "data": {
+    "widget_enabled": true,
+    "widget_title": "Ask AI Assistant",
+    "welcome_message": "Hi! Ask me anything about our documents.",
+    "primary_color": "#2563eb"
+  }
+}
+```
+- **Errors**: `404 WIDGET_NOT_FOUND`, `403 WIDGET_DISABLED`, `403 ORIGIN_NOT_ALLOWED`.
+
+### 5.6 Public Widget Query (Public)
+- **Endpoint**: `POST /api/widget/:widgetKey/query`
+- **Auth**: Public (rate-limited: 20 req/min per IP; enforces `widget_enabled` and `allowed_origins`)
+- **Request Body**: `{ "question": "string (1..1000)", "stream": true | false }`
+- **Success (`200`)**: Standard RAG JSON response or SSE stream (`metadata`, `content`, `done`, `error`).

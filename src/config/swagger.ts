@@ -20,7 +20,7 @@ const options: swaggerJsdoc.Options = {
     },
     servers: [
       {
-        url: `http://localhost:${env.PORT || 8000}`,
+        url: `http://localhost:${env.PORT || 8001}`,
         description: 'Local Development Server',
       },
     ],

@@ -3,6 +3,7 @@ import httpStatus from 'http-status';
 import { logger } from '@/config/logger';
 import { prisma } from '@/database/client';
 import APIError from '@/common/errors/api-error';
+import { generateEncryptedWidgetKey } from '@/common/utils/widget-key';
 import { ICreateUserInput } from '@/modules/auth/interfaces/auth.interface';
 
 async function findByEmail(email: string): Promise<User | null> {
@@ -37,12 +38,17 @@ async function findById(id: string): Promise<User | null> {
 
 async function create(data: ICreateUserInput): Promise<User> {
   try {
-    return await prisma.user.create({
+    const created = await prisma.user.create({
       data: {
         name: data.name,
         email: data.email.toLowerCase(),
         password: data.passwordHash,
       },
+    });
+    const widgetKey = generateEncryptedWidgetKey(created.id);
+    return await prisma.user.update({
+      where: { id: created.id },
+      data: { widgetKey },
     });
   } catch (error: any) {
     logger.error(`Database Error creating user: ${error.message}`);
@@ -54,8 +60,51 @@ async function create(data: ICreateUserInput): Promise<User> {
   }
 }
 
+async function findByWidgetKey(widgetKey: string): Promise<User | null> {
+  try {
+    return await prisma.user.findUnique({
+      where: { widgetKey },
+    });
+  } catch (error: any) {
+    logger.error(`Database Error finding user by widgetKey: ${error.message}`);
+    throw new APIError(
+      `Failed to fetch widget configuration: ${error.message}`,
+      httpStatus.INTERNAL_SERVER_ERROR as number,
+      false,
+    );
+  }
+}
+
+async function updateWidgetSettings(
+  userId: string,
+  data: {
+    widgetKey?: string;
+    widgetEnabled?: boolean;
+    widgetTitle?: string;
+    welcomeMessage?: string;
+    primaryColor?: string;
+    allowedOrigins?: string[];
+  },
+): Promise<User> {
+  try {
+    return await prisma.user.update({
+      where: { id: userId },
+      data,
+    });
+  } catch (error: any) {
+    logger.error(`Database Error updating widget settings: ${error.message}`);
+    throw new APIError(
+      `Failed to update widget settings: ${error.message}`,
+      httpStatus.INTERNAL_SERVER_ERROR as number,
+      false,
+    );
+  }
+}
+
 export default {
   findByEmail,
   findById,
+  findByWidgetKey,
   create,
+  updateWidgetSettings,
 };

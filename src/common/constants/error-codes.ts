@@ -44,6 +44,14 @@ export const ErrorCodes = {
   /** No relevant content found in the document(s) for the given question */
   NO_RELEVANT_CONTENT: 'NO_RELEVANT_CONTENT',
 
+  // ─── Widget ──────────────────────────────────────────────────────────────────
+  /** Widget key is invalid or does not exist */
+  WIDGET_NOT_FOUND: 'WIDGET_NOT_FOUND',
+  /** Widget has been disabled by the admin */
+  WIDGET_DISABLED: 'WIDGET_DISABLED',
+  /** Request origin is not in the widget's allowed origins list */
+  ORIGIN_NOT_ALLOWED: 'ORIGIN_NOT_ALLOWED',
+
   // ─── Rate Limiting ───────────────────────────────────────────────────────────
   /** Request rate limit exceeded */
   TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',

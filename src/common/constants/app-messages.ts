@@ -25,6 +25,11 @@ export const ErrMessages = {
     'No relevant content sections were found in the document to answer the question.',
   notFoundInDocument: "I couldn't find that information in the uploaded document.",
   notFoundInUserDocuments: "I couldn't find that information in your uploaded documents.",
+
+  // ─── Widget ──────────────────────────────────────────────────────────────
+  widgetNotFound: 'Invalid or unknown widget key.',
+  widgetDisabled: 'This chat widget is currently disabled by its administrator.',
+  widgetOriginForbidden: 'This domain is not authorized to use this chat widget.',
 };
 
 export const SuccessMessages = {
@@ -42,4 +47,10 @@ export const SuccessMessages = {
   // ─── RAG ─────────────────────────────────────────────────────────────────
   queryProcessed: 'Query processed successfully.',
   historyRetrieved: 'Query history retrieved successfully.',
+
+  // ─── Widget ──────────────────────────────────────────────────────────────
+  widgetSettingsRetrieved: 'Widget settings retrieved successfully.',
+  widgetSettingsUpdated: 'Widget settings updated successfully.',
+  widgetKeyRotated: 'Widget key rotated successfully.',
+  widgetConfigRetrieved: 'Widget configuration retrieved successfully.',
 };

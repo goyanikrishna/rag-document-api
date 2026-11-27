@@ -7,7 +7,7 @@ dotenv.config();
 
 const envSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
-  PORT: Joi.number().integer().default(8000),
+  PORT: Joi.number().integer().default(8001),
   DATABASE_URL: Joi.string().uri().required(),
   GEMINI_API_KEY: Joi.string().required(),
   GEMINI_MODEL: Joi.string().required(),
@@ -21,6 +21,7 @@ const envSchema = Joi.object({
   // JWT_SECRET is required — no default is allowed to prevent insecure deployments.
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('7d'),
+  CORS_ORIGINS: Joi.string().default('http://localhost:3000,http://127.0.0.1:3000'),
 }).unknown(true);
 
 const { error, value: envVars } = envSchema.validate(process.env, { abortEarly: false });
@@ -46,6 +47,7 @@ export const env = {
   MIN_SIMILARITY_THRESHOLD: envVars.MIN_SIMILARITY_THRESHOLD as number,
   JWT_SECRET: envVars.JWT_SECRET as string,
   JWT_EXPIRES_IN: envVars.JWT_EXPIRES_IN as string,
+  CORS_ORIGINS: envVars.CORS_ORIGINS as string,
 };
 
 // Resolve upload path to an absolute path

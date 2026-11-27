@@ -5,6 +5,7 @@ export interface ISaveQueryHistoryInput {
   documentId?: string | null;
   question: string;
   answer: string;
+  source?: 'DASHBOARD' | 'WIDGET';
 }
 
 export interface IQueryHistoryFilter {
@@ -20,6 +21,7 @@ async function create(data: ISaveQueryHistoryInput) {
       documentId: data.documentId || null,
       question: data.question,
       answer: data.answer,
+      source: data.source || 'DASHBOARD',
     },
   });
 }
