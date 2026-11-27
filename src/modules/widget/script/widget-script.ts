@@ -222,6 +222,20 @@ export function getWidgetScript(): string {
     state.messages.push(assistantMsg);
     renderMessages();
 
+    var listEl = shadow.getElementById('di-messages');
+    var activeBubble = listEl ? listEl.lastElementChild : null;
+
+    function updateStreamingBubble() {
+      if (!activeBubble || !listEl) {
+        renderMessages();
+        return;
+      }
+      activeBubble.innerHTML = assistantMsg.content
+        ? formatMarkdown(assistantMsg.content)
+        : '<span class="di-typing">Thinking...</span>';
+      listEl.scrollTop = listEl.scrollHeight;
+    }
+
     try {
       var res = await fetch(apiBase + '/api/widget/' + encodeURIComponent(widgetKey) + '/query', {
         method: 'POST',
@@ -264,10 +278,10 @@ export function getWidgetScript(): string {
                 assistantMsg.sources = parsed.sources;
               } else if (eventType === 'content' && parsed.text) {
                 assistantMsg.content += parsed.text;
-                renderMessages();
+                updateStreamingBubble();
               } else if (eventType === 'error' && parsed.message) {
                 assistantMsg.content = parsed.message;
-                renderMessages();
+                updateStreamingBubble();
               }
             } catch (e) {}
           });

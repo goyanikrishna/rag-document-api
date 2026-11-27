@@ -44,6 +44,7 @@ model Document {
 
   @@index([userId])
   @@index([status])
+  @@index([userId, status])
   @@map("documents")
 }
 

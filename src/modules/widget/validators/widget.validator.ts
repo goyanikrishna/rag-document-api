@@ -1,5 +1,7 @@
 import { Joi } from 'express-validation';
 
+const WIDGET_KEY_REGEX = /^wk_[A-Za-z0-9_-]{40,256}$/;
+
 export default {
   updateSettings: {
     body: Joi.object({
@@ -15,12 +17,16 @@ export default {
   },
   publicConfig: {
     params: Joi.object({
-      widgetKey: Joi.string().trim().min(10).required(),
+      widgetKey: Joi.string().trim().pattern(WIDGET_KEY_REGEX).required().messages({
+        'string.pattern.base': 'Invalid widget key format.',
+      }),
     }),
   },
   publicQuery: {
     params: Joi.object({
-      widgetKey: Joi.string().trim().min(10).required(),
+      widgetKey: Joi.string().trim().pattern(WIDGET_KEY_REGEX).required().messages({
+        'string.pattern.base': 'Invalid widget key format.',
+      }),
     }),
     body: Joi.object({
       question: Joi.string().trim().min(1).max(1000).required(),

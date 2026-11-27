@@ -3,7 +3,11 @@ import httpStatus from 'http-status';
 import APIError from '@/common/errors/api-error';
 import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
-import { generateEncryptedWidgetKey } from '@/common/utils/widget-key';
+import {
+  generateEncryptedWidgetKey,
+  verifyEncryptedWidgetKey,
+} from '@/common/utils/widget-key';
+import { TTLCache } from '@/common/utils/ttl-cache';
 import userRepository from '@/modules/auth/repositories/user.repository';
 import ragService from '@/modules/rag/services/rag.service';
 import { IQueryResponse } from '@/modules/rag/interfaces/rag.interface';
@@ -49,6 +53,8 @@ function formatSettingsResponse(user: User, baseUrl: string): IWidgetSettingsRes
   };
 }
 
+const widgetUserCache = new TTLCache<string, User>(60 * 1000, 500);
+
 function validateOriginAllowed(allowedOrigins: string[], requestOrigin?: string): void {
   if (!allowedOrigins || allowedOrigins.length === 0) {
     return;
@@ -58,8 +64,14 @@ function validateOriginAllowed(allowedOrigins: string[], requestOrigin?: string)
     return;
   }
 
+  // Strict enforcement: when allowlist is configured, missing Origin/Referer must be rejected
   if (!requestOrigin) {
-    return;
+    throw new APIError(
+      ErrMessages.widgetOriginForbidden,
+      httpStatus.FORBIDDEN as number,
+      true,
+      ErrorCodes.ORIGIN_NOT_ALLOWED,
+    );
   }
 
   const normalizedRequestOrigin = requestOrigin.replace(/\/+$/, '').toLowerCase();
@@ -78,8 +90,16 @@ function validateOriginAllowed(allowedOrigins: string[], requestOrigin?: string)
 }
 
 async function resolveActiveWidgetUser(widgetKey: string, requestOrigin?: string): Promise<User> {
-  const user = await userRepository.findByWidgetKey(widgetKey);
+  let user = widgetUserCache.get(widgetKey);
   if (!user) {
+    const found = await userRepository.findByWidgetKey(widgetKey);
+    if (found) {
+      user = found;
+      widgetUserCache.set(widgetKey, found);
+    }
+  }
+
+  if (!user || !verifyEncryptedWidgetKey(widgetKey, user.id)) {
     throw new APIError(
       ErrMessages.widgetNotFound,
       httpStatus.NOT_FOUND as number,
@@ -111,7 +131,10 @@ async function updateSettings(
   input: IUpdateWidgetSettingsInput,
   baseUrl: string,
 ): Promise<IWidgetSettingsResponse> {
-  await ensureUserWithWidgetKey(userId);
+  const existing = await ensureUserWithWidgetKey(userId);
+  if (existing.widgetKey) {
+    widgetUserCache.delete(existing.widgetKey);
+  }
 
   const updated = await userRepository.updateWidgetSettings(userId, {
     ...(input.widget_enabled !== undefined && { widgetEnabled: input.widget_enabled }),
@@ -123,13 +146,21 @@ async function updateSettings(
     }),
   });
 
+  if (updated.widgetKey) {
+    widgetUserCache.set(updated.widgetKey, updated);
+  }
   return formatSettingsResponse(updated, baseUrl);
 }
 
 async function rotateKey(userId: string, baseUrl: string): Promise<IWidgetSettingsResponse> {
-  await ensureUserWithWidgetKey(userId);
+  const existing = await ensureUserWithWidgetKey(userId);
+  if (existing.widgetKey) {
+    widgetUserCache.delete(existing.widgetKey);
+  }
+
   const newWidgetKey = generateEncryptedWidgetKey(userId);
   const updated = await userRepository.updateWidgetSettings(userId, { widgetKey: newWidgetKey });
+  widgetUserCache.set(newWidgetKey, updated);
   return formatSettingsResponse(updated, baseUrl);
 }
 

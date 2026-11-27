@@ -30,6 +30,7 @@ async function findSimilarChunks(
       FROM "document_chunks" c
       JOIN "documents" d ON c.document_id = d.id
       WHERE c.document_id = CAST(${documentId} AS uuid)
+        AND d.status = 'PROCESSED'
         AND (1.0 - (c.embedding <=> CAST(${JSON.stringify(queryEmbedding)} AS vector))) >= ${minSimilarity}
       ORDER BY c.embedding <=> CAST(${JSON.stringify(queryEmbedding)} AS vector) ASC
       LIMIT ${limit}
@@ -73,6 +74,7 @@ async function findSimilarChunksByUser(
       FROM "document_chunks" c
       JOIN "documents" d ON c.document_id = d.id
       WHERE d.user_id = CAST(${userId} AS uuid)
+        AND d.status = 'PROCESSED'
         AND (1.0 - (c.embedding <=> CAST(${JSON.stringify(queryEmbedding)} AS vector))) >= ${minSimilarity}
       ORDER BY c.embedding <=> CAST(${JSON.stringify(queryEmbedding)} AS vector) ASC
       LIMIT ${limit}

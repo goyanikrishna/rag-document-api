@@ -1,8 +1,28 @@
+import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import { SuccessMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
 import widgetService from '@/modules/widget/services/widget.service';
 import { getWidgetScript } from '@/modules/widget/script/widget-script';
+
+const CACHED_WIDGET_SCRIPT = getWidgetScript();
+const CACHED_WIDGET_ETAG = `"${crypto.createHash('sha256').update(CACHED_WIDGET_SCRIPT).digest('hex').slice(0, 16)}"`;
+
+function sanitizePublicSources(sources: any[]) {
+  const seen = new Set<string>();
+  const sanitized: Array<{ document_name: string; page_number: number | null }> = [];
+  for (const s of sources || []) {
+    const key = `${s.document_name}:${s.page_number ?? ''}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      sanitized.push({
+        document_name: s.document_name,
+        page_number: s.page_number ?? null,
+      });
+    }
+  }
+  return sanitized;
+}
 
 function resolveBaseUrl(req: Request): string {
   const forwardedProto = req.headers['x-forwarded-proto'];
@@ -121,7 +141,9 @@ async function queryPublicWidget(req: Request, res: Response, next: NextFunction
           clientDisconnected = true;
         });
 
-        res.write(`event: metadata\ndata: ${JSON.stringify({ sources })}\n\n`);
+        res.write(
+          `event: metadata\ndata: ${JSON.stringify({ sources: sanitizePublicSources(sources) })}\n\n`,
+        );
 
         for await (const chunk of textStream) {
           if (clientDisconnected) break;
@@ -155,17 +177,27 @@ async function queryPublicWidget(req: Request, res: Response, next: NextFunction
       success: true,
       status: 200,
       message: SuccessMessages.queryProcessed,
-      data: response,
+      data: {
+        answer: response.answer,
+        sources: sanitizePublicSources(response.sources),
+      },
     });
   } catch (error) {
     next(error);
   }
 }
 
-function serveWidgetScript(_req: Request, res: Response): void {
+function serveWidgetScript(req: Request, res: Response): void {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=300');
-  res.status(200).send(getWidgetScript());
+  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=60');
+  res.setHeader('ETag', CACHED_WIDGET_ETAG);
+
+  if (req.headers['if-none-match'] === CACHED_WIDGET_ETAG) {
+    res.status(304).end();
+    return;
+  }
+
+  res.status(200).send(CACHED_WIDGET_SCRIPT);
 }
 
 export default {

@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import cors, { CorsOptions } from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -64,6 +65,23 @@ app.use((req, res, next) => {
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+  }),
+);
+
+// 2b. HTTP Compression (skip SSE event streams so chunks flush immediately)
+app.use(
+  compression({
+    filter: (req, res) => {
+      const resContentType = String(res.getHeader('Content-Type') || '');
+      if (
+        resContentType.includes('text/event-stream') ||
+        req.headers.accept === 'text/event-stream' ||
+        req.body?.stream === true
+      ) {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
   }),
 );
 

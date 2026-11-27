@@ -20,6 +20,19 @@ const publicWidgetLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+const publicConfigLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: {
+    success: false,
+    status: 429,
+    message: 'Too many configuration requests. Please try again in a minute.',
+    error: { code: 'TOO_MANY_REQUESTS' },
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // ─── Authenticated Admin Endpoints ─────────────────────────────────────────────
 router.get('/settings', authenticateUser, widgetController.getSettings);
 router.patch(
@@ -33,6 +46,7 @@ router.post('/rotate-key', authenticateUser, widgetController.rotateKey);
 // ─── Public Embed Endpoints (No JWT Required) ─────────────────────────────────
 router.get(
   '/:widgetKey/config',
+  publicConfigLimiter,
   validate(widgetValidator.publicConfig),
   widgetController.getPublicConfig,
 );
