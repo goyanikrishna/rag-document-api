@@ -23,8 +23,9 @@ async function create(data: ICreateAuditLogInput): Promise<void> {
         ipAddress: data.ipAddress ?? null,
       },
     });
-  } catch (error: any) {
-    logger.error(`Failed to write audit log (${data.action}): ${error.message}`);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(`Failed to write audit log (${data.action}): ${message}`);
   }
 }
 

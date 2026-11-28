@@ -34,7 +34,21 @@ export const ErrMessages = {
   // ─── AI Config / BYOK ────────────────────────────────────────────────────
   aiKeyRequired: 'Please configure your Gemini API key in AI Settings before using this feature.',
   invalidAiKey: 'The provided Gemini API key is invalid, expired, or lacks required permissions.',
+  invalidAiKeyFormat: 'API key contains invalid characters.',
   aiQuotaExceeded: 'Your Gemini API key quota or billing limit has been exceeded.',
+  aiRateLimitExceeded: 'AI quota or rate limit exceeded. Please wait a few moments and try again.',
+  aiGenerationFailed: 'AI generation failed. Please try again later.',
+  embeddingRateLimitExceeded:
+    'AI rate limit or free quota exceeded for embeddings. Please wait a few moments and try again.',
+  embeddingGenerationFailed: 'Embedding generation failed. Please try again later.',
+  tooManyAiConfigRequests: 'Too many AI configuration requests. Please try again in a minute.',
+
+  // ─── Widget (Validation & Rate Limits) ───────────────────────────────────
+  invalidWidgetKeyFormat: 'Invalid widget key format.',
+  invalidPrimaryColor: 'primary_color must be a valid hex color (e.g. #2563eb).',
+  tooManyWidgetRequests: 'Too many chat requests. Please try again in a minute.',
+  tooManyWidgetConfigRequests: 'Too many configuration requests. Please try again in a minute.',
+  streamProcessingError: 'An error occurred while processing your query.',
 };
 
 export const SuccessMessages = {

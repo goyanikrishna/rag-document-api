@@ -1,4 +1,5 @@
 import { Joi } from 'express-validation';
+import { ErrMessages } from '@/common/constants/app-messages';
 
 export default {
   updateConfig: {
@@ -10,7 +11,7 @@ export default {
         .pattern(/^[A-Za-z0-9._-]+$/)
         .optional()
         .messages({
-          'string.pattern.base': 'API key contains invalid characters.',
+          'string.pattern.base': ErrMessages.invalidAiKeyFormat,
         }),
       llm_model: Joi.string()
         .trim()

@@ -3,6 +3,7 @@ import httpStatus from 'http-status';
 import APIError from '@/common/errors/api-error';
 import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
+import { QuerySource } from '@/common/enums/ai-config.enum';
 import { generateEncryptedWidgetKey, verifyEncryptedWidgetKey } from '@/common/utils/widget-key';
 import { TTLCache } from '@/common/utils/ttl-cache';
 import userRepository from '@/modules/auth/repositories/user.repository';
@@ -12,6 +13,7 @@ import {
   IPublicWidgetConfigResponse,
   IUpdateWidgetSettingsInput,
   IWidgetSettingsResponse,
+  IWidgetStreamResponse,
 } from '@/modules/widget/interfaces/widget.interface';
 
 async function ensureUserWithWidgetKey(userId: string): Promise<User> {
@@ -180,16 +182,16 @@ async function queryPublicWidget(
   requestOrigin?: string,
 ): Promise<IQueryResponse> {
   const user = await resolveActiveWidgetUser(widgetKey, requestOrigin);
-  return await ragService.queryUserDocuments(user.id, question, 'WIDGET');
+  return await ragService.queryUserDocuments(user.id, question, QuerySource.WIDGET);
 }
 
 async function queryPublicWidgetStream(
   widgetKey: string,
   question: string,
   requestOrigin?: string,
-): Promise<{ stream: AsyncGenerator<string, void, unknown>; sources: any[] }> {
+): Promise<IWidgetStreamResponse> {
   const user = await resolveActiveWidgetUser(widgetKey, requestOrigin);
-  return await ragService.queryUserDocumentsStream(user.id, question, 'WIDGET');
+  return await ragService.queryUserDocumentsStream(user.id, question, QuerySource.WIDGET);
 }
 
 export default {

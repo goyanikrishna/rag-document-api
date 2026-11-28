@@ -1,22 +1,25 @@
 import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
-import { SuccessMessages } from '@/common/constants/app-messages';
+import { ErrMessages, SuccessMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
 import widgetService from '@/modules/widget/services/widget.service';
 import { getWidgetScript } from '@/modules/widget/script/widget-script';
+import { IQueryResponse } from '@/modules/rag/interfaces/rag.interface';
+import { IPublicWidgetSource } from '@/modules/widget/interfaces/widget.interface';
 
 const CACHED_WIDGET_SCRIPT = getWidgetScript();
 const CACHED_WIDGET_ETAG = `"${crypto.createHash('sha256').update(CACHED_WIDGET_SCRIPT).digest('hex').slice(0, 16)}"`;
 
-function sanitizePublicSources(sources: any[]) {
+function sanitizePublicSources(sources: IQueryResponse['sources']): IPublicWidgetSource[] {
   const seen = new Set<string>();
-  const sanitized: Array<{ document_name: string; page_number: number | null }> = [];
+  const sanitized: IPublicWidgetSource[] = [];
   for (const s of sources || []) {
-    const key = `${s.document_name}:${s.page_number ?? ''}`;
+    const docName = s.document_name || 'Document';
+    const key = `${docName}:${s.page_number ?? ''}`;
     if (!seen.has(key)) {
       seen.add(key);
       sanitized.push({
-        document_name: s.document_name,
+        document_name: docName,
         page_number: s.page_number ?? null,
       });
     }
@@ -153,14 +156,15 @@ async function queryPublicWidget(req: Request, res: Response, next: NextFunction
         if (!clientDisconnected) {
           res.write(`event: done\ndata: [DONE]\n\n`);
         }
-      } catch (streamError: any) {
+      } catch (streamError: unknown) {
         if (!res.headersSent) {
           return next(streamError);
         }
+        const err = streamError as { message?: string; errorCode?: string };
         res.write(
           `event: error\ndata: ${JSON.stringify({
-            message: streamError.message || 'An error occurred while processing your query.',
-            error_code: streamError.errorCode || ErrorCodes.TOO_MANY_REQUESTS,
+            message: err.message || ErrMessages.streamProcessingError,
+            error_code: err.errorCode || ErrorCodes.TOO_MANY_REQUESTS,
           })}\n\n`,
         );
       } finally {

@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { Content, GoogleGenerativeAI } from '@google/generative-ai';
 import httpStatus from 'http-status';
 import { env } from '@/config/env';
 import { logger } from '@/config/logger';
@@ -8,16 +8,17 @@ import { ErrMessages } from '@/common/constants/app-messages';
 import { redactSecrets } from '@/common/utils/ai-key-crypto';
 import { IChatMessage, ILLMProvider, ILLMResponse } from './llm-provider.interface';
 
-function handleGeminiError(error: any, operation: string): never {
-  const safeMsg = redactSecrets(error?.message || 'Unknown Gemini error');
+function handleGeminiError(error: unknown, operation: string): never {
+  const err = error as { message?: string; status?: number };
+  const safeMsg = redactSecrets(err?.message || 'Unknown Gemini error');
   logger.error(`Gemini LLM API ${operation} Error: ${safeMsg}`);
 
   const isInvalidKey =
     safeMsg.includes('API_KEY_INVALID') ||
     safeMsg.includes('API key not valid') ||
     safeMsg.includes('PERMISSION_DENIED') ||
-    error?.status === 401 ||
-    error?.status === 403;
+    err?.status === 401 ||
+    err?.status === 403;
 
   if (isInvalidKey) {
     throw new APIError(
@@ -33,11 +34,11 @@ function handleGeminiError(error: any, operation: string): never {
     safeMsg.includes('Too Many Requests') ||
     safeMsg.includes('Quota exceeded') ||
     safeMsg.includes('RESOURCE_EXHAUSTED') ||
-    error?.status === 429;
+    err?.status === 429;
 
   if (isRateLimit) {
     throw new APIError(
-      'AI quota or rate limit exceeded. Please wait a few moments and try again.',
+      ErrMessages.aiRateLimitExceeded,
       httpStatus.TOO_MANY_REQUESTS as number,
       true,
       ErrorCodes.TOO_MANY_REQUESTS,
@@ -45,11 +46,16 @@ function handleGeminiError(error: any, operation: string): never {
   }
 
   throw new APIError(
-    'AI generation failed. Please try again later.',
+    ErrMessages.aiGenerationFailed,
     httpStatus.BAD_GATEWAY as number,
     true,
     ErrorCodes.INTERNAL_SERVER_ERROR,
   );
+}
+
+function buildSystemInstruction(systemInstruction?: string): Content | undefined {
+  if (!systemInstruction) return undefined;
+  return { role: 'system', parts: [{ text: systemInstruction }] };
 }
 
 /**
@@ -68,9 +74,7 @@ export function createGeminiLLMProvider(
     try {
       const model = genAI.getGenerativeModel({
         model: modelName,
-        systemInstruction: systemInstruction
-          ? ({ role: 'system', parts: [{ text: systemInstruction }] } as any)
-          : undefined,
+        systemInstruction: buildSystemInstruction(systemInstruction),
       });
 
       const result = await model.generateContent(prompt);
@@ -81,7 +85,7 @@ export function createGeminiLLMProvider(
       }
 
       return { text };
-    } catch (error: any) {
+    } catch (error: unknown) {
       handleGeminiError(error, 'Generation');
     }
   }
@@ -93,9 +97,7 @@ export function createGeminiLLMProvider(
     try {
       const model = genAI.getGenerativeModel({
         model: modelName,
-        systemInstruction: systemInstruction
-          ? ({ role: 'system', parts: [{ text: systemInstruction }] } as any)
-          : undefined,
+        systemInstruction: buildSystemInstruction(systemInstruction),
       });
 
       const history = messages.slice(0, -1).map((msg) => ({
@@ -113,7 +115,7 @@ export function createGeminiLLMProvider(
       }
 
       return { text };
-    } catch (error: any) {
+    } catch (error: unknown) {
       handleGeminiError(error, 'Chat');
     }
   }
@@ -125,9 +127,7 @@ export function createGeminiLLMProvider(
     try {
       const model = genAI.getGenerativeModel({
         model: modelName,
-        systemInstruction: systemInstruction
-          ? ({ role: 'system', parts: [{ text: systemInstruction }] } as any)
-          : undefined,
+        systemInstruction: buildSystemInstruction(systemInstruction),
       });
 
       const resultStream = await model.generateContentStream(prompt);
@@ -140,13 +140,13 @@ export function createGeminiLLMProvider(
               yield text;
             }
           }
-        } catch (streamIterError: any) {
+        } catch (streamIterError: unknown) {
           handleGeminiError(streamIterError, 'Streaming Chunk');
         }
       }
 
       return makeGenerator();
-    } catch (error: any) {
+    } catch (error: unknown) {
       handleGeminiError(error, 'Streaming');
     }
   }

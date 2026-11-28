@@ -485,14 +485,11 @@ data: {"message":"Human-readable error description"}
   "status": 200,
   "message": "AI configuration retrieved successfully.",
   "data": {
-    "provider": "GEMINI",
-    "auth_type": "BYOK",
     "llm_model": "gemini-2.5-flash",
     "embedding_model": "gemini-embedding-001",
     "has_api_key": true,
     "key_last4": "6lAw",
     "key_status": "ACTIVE",
-    "last_verified_at": "2026-11-28T06:45:00.000Z",
     "platform_fallback_enabled": false
   }
 }

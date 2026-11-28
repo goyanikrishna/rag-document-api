@@ -4,6 +4,13 @@ import { env } from '@/config/env';
 import APIError from '@/common/errors/api-error';
 import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
+import {
+  AIAuthType,
+  AIKeyStatus,
+  AIProvider,
+  AuditAction,
+  AuditResourceType,
+} from '@/common/enums/ai-config.enum';
 import { decryptApiKey, encryptApiKey } from '@/common/utils/ai-key-crypto';
 import { TTLCache } from '@/common/utils/ttl-cache';
 import auditLogRepository from '@/common/repositories/audit-log.repository';
@@ -19,14 +26,11 @@ const aiConfigCache = new TTLCache<string, UserAIConfig | null>(60 * 1000, 500);
 
 function formatConfigResponse(config: UserAIConfig | null): IAIConfigResponse {
   return {
-    provider: config?.provider ?? 'GEMINI',
-    auth_type: config?.authType ?? 'BYOK',
     llm_model: config?.llmModel ?? env.GEMINI_MODEL,
     embedding_model: config?.embeddingModel ?? env.GEMINI_EMBEDDING_MODEL,
     has_api_key: Boolean(config?.encryptedApiKey),
     key_last4: config?.keyLast4 ?? null,
-    key_status: config?.keyStatus ?? 'ACTIVE',
-    last_verified_at: config?.lastVerifiedAt ?? null,
+    key_status: (config?.keyStatus as AIKeyStatus) ?? AIKeyStatus.ACTIVE,
     platform_fallback_enabled: env.ALLOW_PLATFORM_FALLBACK,
   };
 }
@@ -66,14 +70,14 @@ async function upsertConfig(
   }
 
   const updated = await aiConfigRepository.upsertByUserId(userId, {
-    provider: 'GEMINI',
-    authType: 'BYOK',
+    provider: AIProvider.GEMINI,
+    authType: AIAuthType.BYOK,
     llmModel,
     embeddingModel,
     ...(encryptedData && {
       encryptedApiKey: encryptedData.encrypted,
       keyLast4: encryptedData.last4,
-      keyStatus: 'ACTIVE',
+      keyStatus: AIKeyStatus.ACTIVE,
       lastVerifiedAt: new Date(),
     }),
   });
@@ -82,8 +86,8 @@ async function upsertConfig(
 
   await auditLogRepository.create({
     userId,
-    action: encryptedData ? 'AI_KEY_UPDATED' : 'AI_MODEL_UPDATED',
-    resourceType: 'USER_AI_CONFIG',
+    action: encryptedData ? AuditAction.AI_KEY_UPDATED : AuditAction.AI_MODEL_UPDATED,
+    resourceType: AuditResourceType.USER_AI_CONFIG,
     resourceId: updated.id,
     metadata: {
       provider: updated.provider,
@@ -104,8 +108,8 @@ async function deleteKey(userId: string, ipAddress?: string): Promise<IAIConfigR
   if (cleared) {
     await auditLogRepository.create({
       userId,
-      action: 'AI_KEY_DELETED',
-      resourceType: 'USER_AI_CONFIG',
+      action: AuditAction.AI_KEY_DELETED,
+      resourceType: AuditResourceType.USER_AI_CONFIG,
       resourceId: cleared.id,
       metadata: { provider: cleared.provider },
       ipAddress,
@@ -146,7 +150,7 @@ async function resolveForUser(userId: string): Promise<IResolvedAICredentials> {
   );
 }
 
-async function markKeyStatus(userId: string, status: 'INVALID' | 'QUOTA_EXCEEDED'): Promise<void> {
+async function markKeyStatus(userId: string, status: AIKeyStatus): Promise<void> {
   const existing = await getCachedConfig(userId);
   if (!existing?.encryptedApiKey) return;
 

@@ -6,6 +6,7 @@ import { logger } from '@/config/logger';
 import APIError from '@/common/errors/api-error';
 import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
+import { QuerySource } from '@/common/enums/ai-config.enum';
 import {
   containsInternalPromptLeakage,
   escapePromptDelimiters,
@@ -357,7 +358,7 @@ async function queryDocumentStream(
 async function queryUserDocuments(
   userId: string,
   question: string,
-  source: 'DASHBOARD' | 'WIDGET' = 'DASHBOARD',
+  source: QuerySource = QuerySource.DASHBOARD,
 ): Promise<IQueryResponse> {
   logger.info(`RAG Service: Processing multi-document query for user: ${userId}`);
 
@@ -444,7 +445,7 @@ async function queryUserDocuments(
 async function queryUserDocumentsStream(
   userId: string,
   question: string,
-  source: 'DASHBOARD' | 'WIDGET' = 'DASHBOARD',
+  source: QuerySource = QuerySource.DASHBOARD,
 ): Promise<{ stream: AsyncGenerator<string, void, unknown>; sources: any[] }> {
   const cleanQuestion = sanitizeUserInput(question);
   if (!cleanQuestion || isPromptInjectionAttempt(cleanQuestion)) {

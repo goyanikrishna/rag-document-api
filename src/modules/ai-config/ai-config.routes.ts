@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { validate } from 'express-validation';
 import rateLimit from 'express-rate-limit';
 import { authenticateUser } from '@/common/middlewares/auth-middleware';
+import { ErrMessages } from '@/common/constants/app-messages';
+import { ErrorCodes } from '@/common/constants/error-codes';
 import aiConfigController from './controllers/ai-config.controller';
 import aiConfigValidator from './validators/ai-config.validator';
 
@@ -15,8 +17,8 @@ const aiConfigWriteLimiter = rateLimit({
   message: {
     success: false,
     status: 429,
-    message: 'Too many AI configuration requests. Please try again in a minute.',
-    error: { code: 'TOO_MANY_REQUESTS' },
+    message: ErrMessages.tooManyAiConfigRequests,
+    error: { code: ErrorCodes.TOO_MANY_REQUESTS },
   },
   standardHeaders: true,
   legacyHeaders: false,

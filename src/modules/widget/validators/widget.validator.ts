@@ -1,4 +1,5 @@
 import { Joi } from 'express-validation';
+import { ErrMessages } from '@/common/constants/app-messages';
 
 const WIDGET_KEY_REGEX = /^wk_[A-Za-z0-9_-]{40,256}$/;
 
@@ -12,7 +13,7 @@ export default {
         .pattern(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)
         .optional()
         .messages({
-          'string.pattern.base': 'primary_color must be a valid hex color (e.g. #2563eb).',
+          'string.pattern.base': ErrMessages.invalidPrimaryColor,
         }),
       allowed_origins: Joi.array().items(Joi.string().trim().max(255)).max(20).optional(),
     }).min(1),
@@ -20,14 +21,14 @@ export default {
   publicConfig: {
     params: Joi.object({
       widgetKey: Joi.string().trim().pattern(WIDGET_KEY_REGEX).required().messages({
-        'string.pattern.base': 'Invalid widget key format.',
+        'string.pattern.base': ErrMessages.invalidWidgetKeyFormat,
       }),
     }),
   },
   publicQuery: {
     params: Joi.object({
       widgetKey: Joi.string().trim().pattern(WIDGET_KEY_REGEX).required().messages({
-        'string.pattern.base': 'Invalid widget key format.',
+        'string.pattern.base': ErrMessages.invalidWidgetKeyFormat,
       }),
     }),
     body: Joi.object({

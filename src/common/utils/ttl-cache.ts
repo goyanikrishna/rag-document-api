@@ -1,4 +1,4 @@
-interface CacheEntry<V> {
+interface ICacheEntry<V> {
   value: V;
   expiresAt: number;
 }
@@ -7,7 +7,7 @@ interface CacheEntry<V> {
  * Bounded in-memory TTL cache with LRU-style eviction on capacity.
  */
 export class TTLCache<K, V> {
-  private readonly store = new Map<K, CacheEntry<V>>();
+  private readonly store = new Map<K, ICacheEntry<V>>();
 
   constructor(
     private readonly ttlMs: number,

@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { validate } from 'express-validation';
 import rateLimit from 'express-rate-limit';
 import { authenticateUser } from '@/common/middlewares/auth-middleware';
+import { ErrMessages } from '@/common/constants/app-messages';
+import { ErrorCodes } from '@/common/constants/error-codes';
 import widgetController from '@/modules/widget/controllers/widget.controller';
 import widgetValidator from '@/modules/widget/validators/widget.validator';
 
@@ -13,8 +15,8 @@ const publicWidgetLimiter = rateLimit({
   message: {
     success: false,
     status: 429,
-    message: 'Too many chat requests. Please try again in a minute.',
-    error: { code: 'TOO_MANY_REQUESTS' },
+    message: ErrMessages.tooManyWidgetRequests,
+    error: { code: ErrorCodes.TOO_MANY_REQUESTS },
   },
   standardHeaders: true,
   legacyHeaders: false,
@@ -26,8 +28,8 @@ const publicConfigLimiter = rateLimit({
   message: {
     success: false,
     status: 429,
-    message: 'Too many configuration requests. Please try again in a minute.',
-    error: { code: 'TOO_MANY_REQUESTS' },
+    message: ErrMessages.tooManyWidgetConfigRequests,
+    error: { code: ErrorCodes.TOO_MANY_REQUESTS },
   },
   standardHeaders: true,
   legacyHeaders: false,

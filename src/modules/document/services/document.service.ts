@@ -10,6 +10,7 @@ import APIError from '@/common/errors/api-error';
 import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
 import { DocumentStatus } from '@/common/enums/document-status.enum';
+import { AIKeyStatus } from '@/common/enums/ai-config.enum';
 // providers
 import parserFactory from '@/providers/parser/parser-factory';
 import { createGeminiEmbeddingProvider } from '@/providers/embedding/langchain-gemini-embeddings-provider';
@@ -114,9 +115,9 @@ async function uploadAndProcess(file: Express.Multer.File, userId: string): Prom
   } catch (error: any) {
     logger.error(`Ingestion failed for document ID: ${document.id}. Error: ${error.message}`);
     if (error?.errorCode === ErrorCodes.INVALID_AI_KEY) {
-      await aiConfigService.markKeyStatus(userId, 'INVALID').catch(() => {});
+      await aiConfigService.markKeyStatus(userId, AIKeyStatus.INVALID).catch(() => {});
     } else if (error?.errorCode === ErrorCodes.TOO_MANY_REQUESTS) {
-      await aiConfigService.markKeyStatus(userId, 'QUOTA_EXCEEDED').catch(() => {});
+      await aiConfigService.markKeyStatus(userId, AIKeyStatus.QUOTA_EXCEEDED).catch(() => {});
     }
     // Mark status as FAILED and record error message
     await documentRepository

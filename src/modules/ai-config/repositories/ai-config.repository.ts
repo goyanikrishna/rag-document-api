@@ -1,5 +1,7 @@
 import { UserAIConfig } from '@prisma/client';
 import { prisma } from '@/database/client';
+import { AIAuthType, AIKeyStatus, AIProvider } from '@/common/enums/ai-config.enum';
+import { IUpsertUserAIConfigRepoInput } from '../interfaces/ai-config.interface';
 
 async function findByUserId(userId: string): Promise<UserAIConfig | null> {
   return await prisma.userAIConfig.findUnique({
@@ -9,28 +11,19 @@ async function findByUserId(userId: string): Promise<UserAIConfig | null> {
 
 async function upsertByUserId(
   userId: string,
-  data: {
-    provider?: string;
-    authType?: string;
-    llmModel?: string;
-    embeddingModel?: string;
-    encryptedApiKey?: string | null;
-    keyLast4?: string | null;
-    keyStatus?: string;
-    lastVerifiedAt?: Date | null;
-  },
+  data: IUpsertUserAIConfigRepoInput,
 ): Promise<UserAIConfig> {
   return await prisma.userAIConfig.upsert({
     where: { userId },
     create: {
       userId,
-      provider: data.provider ?? 'GEMINI',
-      authType: data.authType ?? 'BYOK',
+      provider: data.provider ?? AIProvider.GEMINI,
+      authType: data.authType ?? AIAuthType.BYOK,
       llmModel: data.llmModel ?? 'gemini-2.5-flash',
       embeddingModel: data.embeddingModel ?? 'gemini-embedding-001',
       encryptedApiKey: data.encryptedApiKey ?? null,
       keyLast4: data.keyLast4 ?? null,
-      keyStatus: data.keyStatus ?? 'ACTIVE',
+      keyStatus: data.keyStatus ?? AIKeyStatus.ACTIVE,
       lastVerifiedAt: data.lastVerifiedAt ?? null,
     },
     update: data,
@@ -46,7 +39,7 @@ async function clearApiKey(userId: string): Promise<UserAIConfig | null> {
     data: {
       encryptedApiKey: null,
       keyLast4: null,
-      keyStatus: 'ACTIVE',
+      keyStatus: AIKeyStatus.ACTIVE,
       lastVerifiedAt: null,
     },
   });

@@ -1,11 +1,12 @@
 import { prisma } from '@/database/client';
+import { QuerySource } from '@/common/enums/ai-config.enum';
 
 export interface ISaveQueryHistoryInput {
   userId: string;
   documentId?: string | null;
   question: string;
   answer: string;
-  source?: 'DASHBOARD' | 'WIDGET';
+  source?: QuerySource;
 }
 
 export interface IQueryHistoryFilter {
@@ -21,7 +22,7 @@ async function create(data: ISaveQueryHistoryInput) {
       documentId: data.documentId || null,
       question: data.question,
       answer: data.answer,
-      source: data.source || 'DASHBOARD',
+      source: data.source || QuerySource.DASHBOARD,
     },
   });
 }

@@ -1,12 +1,11 @@
+import { AIKeyStatus } from '@/common/enums/ai-config.enum';
+
 export interface IAIConfigResponse {
-  provider: string;
-  auth_type: string;
   llm_model: string;
   embedding_model: string;
   has_api_key: boolean;
   key_last4: string | null;
-  key_status: string;
-  last_verified_at: Date | null;
+  key_status: AIKeyStatus;
   platform_fallback_enabled: boolean;
 }
 
@@ -21,4 +20,15 @@ export interface IResolvedAICredentials {
   llmModel: string;
   embeddingModel: string;
   isByok: boolean;
+}
+
+export interface IUpsertUserAIConfigRepoInput {
+  provider?: string;
+  authType?: string;
+  llmModel?: string;
+  embeddingModel?: string;
+  encryptedApiKey?: string | null;
+  keyLast4?: string | null;
+  keyStatus?: string;
+  lastVerifiedAt?: Date | null;
 }
