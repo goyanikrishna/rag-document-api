@@ -34,7 +34,10 @@ export async function streamSSEResponse<TSource>(
     res.write(`event: metadata\ndata: ${JSON.stringify({ sources })}\n\n`);
 
     for await (const chunk of textStream) {
-      if (clientDisconnected) break;
+      if (clientDisconnected) {
+        await textStream.return?.(undefined);
+        break;
+      }
       res.write(`event: content\ndata: ${JSON.stringify({ text: chunk })}\n\n`);
     }
 

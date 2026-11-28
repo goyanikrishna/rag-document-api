@@ -176,10 +176,7 @@ async function getPublicConfig(
   };
 }
 
-async function queryPublicWidget(
-  adminUserId: string,
-  question: string,
-): Promise<IQueryResponse> {
+async function queryPublicWidget(adminUserId: string, question: string): Promise<IQueryResponse> {
   return await ragService.queryUserDocuments(adminUserId, question, QuerySource.WIDGET);
 }
 

@@ -51,6 +51,10 @@ export const ErrorCodes = {
   INVALID_AI_KEY: 'INVALID_AI_KEY',
   /** Stored AI API key quota or billing is exhausted */
   AI_KEY_QUOTA_EXCEEDED: 'AI_KEY_QUOTA_EXCEEDED',
+  /** Configured AI model is unavailable, deprecated, or not found */
+  MODEL_UNAVAILABLE: 'MODEL_UNAVAILABLE',
+  /** Embedding key is required for chat-only providers */
+  EMBEDDING_KEY_REQUIRED: 'EMBEDDING_KEY_REQUIRED',
 
   // ─── Widget ──────────────────────────────────────────────────────────────────
   /** Widget key is invalid or does not exist */

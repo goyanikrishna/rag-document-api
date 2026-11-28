@@ -473,7 +473,7 @@ data: {"message":"Human-readable error description"}
 
 ---
 
-## 6. AI Configuration / BYOK Module
+## 6. AI Configuration / Multi-Provider BYOK Module
 
 ### 6.1 Get Current User AI Config
 - **Endpoint**: `GET /api/ai-config`
@@ -485,27 +485,48 @@ data: {"message":"Human-readable error description"}
   "status": 200,
   "message": "AI configuration retrieved successfully.",
   "data": {
+    "provider": "GEMINI",
+    "auth_type": "BYOK",
     "llm_model": "gemini-2.5-flash",
+    "fallback_llm_model": null,
+    "embedding_provider": "GEMINI",
     "embedding_model": "gemini-embedding-001",
     "has_api_key": true,
     "key_last4": "6lAw",
+    "has_embedding_key": false,
+    "embedding_key_last4": null,
     "key_status": "ACTIVE",
+    "needs_reindex": false,
     "platform_fallback_enabled": false
   }
 }
 ```
 
-### 6.2 Verify & Save / Replace AI API Key
+### 6.2 Discover Available Models
+- **Endpoint**: `GET /api/ai-config/models?provider=GEMINI`
+- **Auth**: Bearer JWT required
+- **Supported Providers**: `GEMINI`, `OPENAI`, `ANTHROPIC`, `GROQ`, `OPENROUTER`
+
+### 6.3 Update / Verify AI Config & Keys
 - **Endpoint**: `PUT /api/ai-config`
 - **Auth**: Bearer JWT required (rate-limited: 10 req/min per IP)
-- **Request Body** (at least one field required):
-  - `api_key` (string, 20–256 chars, optional) — verified live against Gemini before AES-256-GCM encryption
-  - `llm_model` (string, optional)
-  - `embedding_model` (string, optional)
-- **Success (`200`)**: Same shape as `GET /api/ai-config` (never returns the raw or encrypted key).
-- **Errors**: `400 INVALID_AI_KEY`, `400 VALIDATION_ERROR`, `429 TOO_MANY_REQUESTS`.
+- **Request Body**: `provider`, `api_key`, `llm_model`, `fallback_llm_model`, `embedding_provider`, `embedding_model`, `embedding_api_key`
+- **Errors**: `400 INVALID_AI_KEY`, `400 EMBEDDING_KEY_REQUIRED`, `400 VALIDATION_ERROR`, `429 TOO_MANY_REQUESTS`
 
-### 6.3 Delete Stored AI API Key
+### 6.4 Re-index Documents (After Embedding Model Change)
+- **Endpoint**: `POST /api/ai-config/reindex`
+- **Auth**: Bearer JWT required (rate-limited: 10 req/min per IP)
+- **Success (`200`)**: `{ "reindexed_count": 5, "failed_count": 0 }`
+
+### 6.5 AI Usage Summary
+- **Endpoint**: `GET /api/ai-config/usage`
+- **Auth**: Bearer JWT required
+- **Success (`200`)**: `{ "total_requests": 42, "chat_requests": 30, "embedding_requests": 12, "avg_latency_ms": 620 }`
+
+### 6.6 Delete Stored AI API Keys
 - **Endpoint**: `DELETE /api/ai-config/key`
 - **Auth**: Bearer JWT required (rate-limited: 10 req/min per IP)
-- **Success (`200`)**: Same shape as `GET /api/ai-config` with `has_api_key: false` and `key_last4: null`.
+
+### 6.7 OpenRouter OAuth 2.0 PKCE
+- **Authorize**: `GET /api/ai-config/oauth/openrouter/authorize` (JWT required) → returns `{ "authorize_url": "https://openrouter.ai/auth?..." }`
+- **Callback**: `GET /api/ai-config/oauth/openrouter/callback?code=...&state=...` (validated via one-time PKCE `state`, encrypts returned key with AES-256-GCM, sets `auth_type = "OAUTH"`, and redirects to `/ai-settings?oauth=success`)

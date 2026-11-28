@@ -27,6 +27,8 @@ async function create(data: ICreateDocumentInput): Promise<Document> {
         filename: data.filename,
         mimeType: data.mimeType,
         size: data.size,
+        ...(data.embeddingProvider && { embeddingProvider: data.embeddingProvider }),
+        ...(data.embeddingModel && { embeddingModel: data.embeddingModel }),
       },
     });
   } catch (error: any) {

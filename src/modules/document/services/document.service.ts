@@ -10,10 +10,10 @@ import APIError from '@/common/errors/api-error';
 import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
 import { DocumentStatus } from '@/common/enums/document-status.enum';
-import { AIKeyStatus } from '@/common/enums/ai-config.enum';
+import { AIKeyStatus, AIOperationType, QuerySource } from '@/common/enums/ai-config.enum';
 // providers
 import parserFactory from '@/providers/parser/parser-factory';
-import { createGeminiEmbeddingProvider } from '@/providers/embedding/langchain-gemini-embeddings-provider';
+import { createEmbeddingProvider } from '@/providers/ai-provider-factory';
 // modules
 import aiConfigService from '@/modules/ai-config/services/ai-config.service';
 import documentRepository from '@/modules/document/repositories/document.repository';
@@ -32,13 +32,33 @@ import {
  * Tracks full processing lifecycle: PENDING -> PROCESSING -> READY / FAILED.
  */
 async function uploadAndProcess(file: Express.Multer.File, userId: string): Promise<Document> {
-  // 0. Resolve user's BYOK (or fallback) credentials before creating DB records
-  const creds = await aiConfigService.resolveForUser(userId);
-  const userEmbeddingProvider = createGeminiEmbeddingProvider(creds.apiKey, creds.embeddingModel);
+  let creds;
+  let userEmbeddingProvider;
+  let fileBuffer: Buffer;
+  let parser;
 
-  // 1. Resolve parser matching MIME type and parse content
-  const fileBuffer = file.buffer || fs.readFileSync(file.path);
-  const parser = parserFactory.getParser(file.mimetype, file.originalname);
+  try {
+    // 0. Resolve user's BYOK (or fallback) credentials before creating DB records
+    creds = await aiConfigService.resolveForUser(userId);
+    userEmbeddingProvider = createEmbeddingProvider(
+      creds.embeddingProvider,
+      creds.embeddingApiKey,
+      creds.embeddingModel,
+    );
+
+    // 1. Resolve parser matching MIME type and parse content
+    fileBuffer = file.buffer || fs.readFileSync(file.path);
+    parser = parserFactory.getParser(file.mimetype, file.originalname);
+  } catch (preError) {
+    if (file.path && fs.existsSync(file.path)) {
+      try {
+        fs.unlinkSync(file.path);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+    throw preError;
+  }
 
   // 2. Save Document metadata in PostgreSQL (status default: PENDING)
   let document = await documentRepository.create({
@@ -47,6 +67,8 @@ async function uploadAndProcess(file: Express.Multer.File, userId: string): Prom
     filename: file.filename,
     mimeType: file.mimetype,
     size: file.size,
+    embeddingProvider: creds.embeddingProvider,
+    embeddingModel: creds.embeddingModel,
   });
 
   try {
@@ -88,7 +110,16 @@ async function uploadAndProcess(file: Express.Multer.File, userId: string): Prom
 
     // 5. Generate embeddings in batches for efficiency
     const textsToEmbed = chunkInputs.map((c) => c.content);
+    const embStart = Date.now();
     const embeddings = await userEmbeddingProvider.generateEmbeddings(textsToEmbed);
+    void aiConfigService.recordUsage({
+      userId,
+      source: QuerySource.DASHBOARD,
+      provider: creds.embeddingProvider,
+      model: creds.embeddingModel,
+      operation: AIOperationType.EMBEDDING,
+      latencyMs: Date.now() - embStart,
+    });
 
     // 6. Structure chunk data with vectors
     const chunksToInsert: ICreateChunkInput[] = chunkInputs.map((chunk, index) => ({

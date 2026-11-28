@@ -1,7 +1,17 @@
 import { UserAIConfig } from '@prisma/client';
 import { prisma } from '@/database/client';
-import { AIAuthType, AIKeyStatus, AIProvider } from '@/common/enums/ai-config.enum';
-import { IUpsertUserAIConfigRepoInput } from '../interfaces/ai-config.interface';
+import {
+  AIAuthType,
+  AIEmbeddingProvider,
+  AIKeyStatus,
+  AIOperationType,
+  AIProvider,
+} from '@/common/enums/ai-config.enum';
+import { DocumentStatus } from '@/common/enums/document-status.enum';
+import {
+  IAIUsageSummaryResponse,
+  IUpsertUserAIConfigRepoInput,
+} from '../interfaces/ai-config.interface';
 
 async function findByUserId(userId: string): Promise<UserAIConfig | null> {
   return await prisma.userAIConfig.findUnique({
@@ -20,9 +30,13 @@ async function upsertByUserId(
       provider: data.provider ?? AIProvider.GEMINI,
       authType: data.authType ?? AIAuthType.BYOK,
       llmModel: data.llmModel ?? 'gemini-2.5-flash',
+      fallbackLlmModel: data.fallbackLlmModel ?? null,
+      embeddingProvider: data.embeddingProvider ?? AIEmbeddingProvider.GEMINI,
       embeddingModel: data.embeddingModel ?? 'gemini-embedding-001',
       encryptedApiKey: data.encryptedApiKey ?? null,
       keyLast4: data.keyLast4 ?? null,
+      encryptedEmbeddingKey: data.encryptedEmbeddingKey ?? null,
+      embeddingKeyLast4: data.embeddingKeyLast4 ?? null,
       keyStatus: data.keyStatus ?? AIKeyStatus.ACTIVE,
       lastVerifiedAt: data.lastVerifiedAt ?? null,
     },
@@ -39,14 +53,75 @@ async function clearApiKey(userId: string): Promise<UserAIConfig | null> {
     data: {
       encryptedApiKey: null,
       keyLast4: null,
+      encryptedEmbeddingKey: null,
+      embeddingKeyLast4: null,
       keyStatus: AIKeyStatus.ACTIVE,
       lastVerifiedAt: null,
     },
   });
 }
 
+async function countMismatchedReadyDocuments(
+  userId: string,
+  embeddingProvider: string,
+  embeddingModel: string,
+): Promise<number> {
+  return await prisma.document.count({
+    where: {
+      userId,
+      status: DocumentStatus.READY,
+      OR: [
+        { embeddingProvider: { not: embeddingProvider } },
+        { embeddingModel: { not: embeddingModel } },
+      ],
+    },
+  });
+}
+
+async function createUsageLog(data: {
+  userId: string;
+  source: string;
+  provider: string;
+  model: string;
+  operation: AIOperationType;
+  latencyMs: number;
+}): Promise<void> {
+  await prisma.aIUsageLog.create({
+    data: {
+      userId: data.userId,
+      source: data.source,
+      provider: data.provider,
+      model: data.model,
+      operation: data.operation,
+      latencyMs: data.latencyMs,
+    },
+  });
+}
+
+async function getUsageSummary(userId: string): Promise<IAIUsageSummaryResponse> {
+  const [totalRequests, chatRequests, embeddingRequests, avgAgg] = await Promise.all([
+    prisma.aIUsageLog.count({ where: { userId } }),
+    prisma.aIUsageLog.count({ where: { userId, operation: AIOperationType.CHAT } }),
+    prisma.aIUsageLog.count({ where: { userId, operation: AIOperationType.EMBEDDING } }),
+    prisma.aIUsageLog.aggregate({
+      where: { userId },
+      _avg: { latencyMs: true },
+    }),
+  ]);
+
+  return {
+    total_requests: totalRequests,
+    chat_requests: chatRequests,
+    embedding_requests: embeddingRequests,
+    avg_latency_ms: Math.round(avgAgg._avg.latencyMs ?? 0),
+  };
+}
+
 export default {
   findByUserId,
   upsertByUserId,
   clearApiKey,
+  countMismatchedReadyDocuments,
+  createUsageLog,
+  getUsageSummary,
 };

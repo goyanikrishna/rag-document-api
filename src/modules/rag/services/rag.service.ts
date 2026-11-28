@@ -6,7 +6,12 @@ import { logger } from '@/config/logger';
 import APIError from '@/common/errors/api-error';
 import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
-import { QuerySource } from '@/common/enums/ai-config.enum';
+import {
+  AIEmbeddingProvider,
+  AIOperationType,
+  AIProvider,
+  QuerySource,
+} from '@/common/enums/ai-config.enum';
 import {
   containsInternalPromptLeakage,
   escapePromptDelimiters,
@@ -15,8 +20,7 @@ import {
 } from '@/common/utils/prompt-guard';
 import { TTLCache } from '@/common/utils/ttl-cache';
 // providers
-import { createGeminiEmbeddingProvider } from '@/providers/embedding/langchain-gemini-embeddings-provider';
-import { createGeminiLLMProvider } from '@/providers/llm/gemini-provider';
+import { createEmbeddingProvider, createLLMProvider } from '@/providers/ai-provider-factory';
 // modules
 import aiConfigService from '@/modules/ai-config/services/ai-config.service';
 import ragRepository from '@/modules/rag/repositories/rag.repository';
@@ -35,18 +39,119 @@ const queryEmbeddingCache = new TTLCache<string, number[]>(5 * 60 * 1000, 500);
 
 async function getCachedQueryEmbedding(
   question: string,
-  apiKey: string,
-  embeddingModel: string,
+  creds: {
+    embeddingProvider: AIEmbeddingProvider;
+    embeddingApiKey: string;
+    embeddingModel: string;
+  },
 ): Promise<number[]> {
-  const cacheKey = `${embeddingModel}:${question.toLowerCase()}`;
+  const cacheKey = `${creds.embeddingProvider}:${creds.embeddingModel}:${question.toLowerCase()}`;
   const cached = queryEmbeddingCache.get(cacheKey);
   if (cached) {
     return cached;
   }
-  const embeddingProvider = createGeminiEmbeddingProvider(apiKey, embeddingModel);
+  const embeddingProvider = createEmbeddingProvider(
+    creds.embeddingProvider,
+    creds.embeddingApiKey,
+    creds.embeddingModel,
+  );
   const embedding = await embeddingProvider.generateEmbedding(question);
   queryEmbeddingCache.set(cacheKey, embedding);
   return embedding;
+}
+
+async function generateWithFallback(
+  creds: {
+    llmProvider: AIProvider;
+    llmApiKey: string;
+    llmModel: string;
+    fallbackLlmModel: string | null;
+  },
+  userId: string,
+  source: QuerySource,
+  prompt: string,
+  systemInstruction: string,
+) {
+  const start = Date.now();
+  const primary = createLLMProvider(creds.llmProvider, creds.llmApiKey, creds.llmModel);
+  try {
+    const result = await primary.generateResponse(prompt, systemInstruction);
+    void aiConfigService.recordUsage({
+      userId,
+      source,
+      provider: creds.llmProvider,
+      model: creds.llmModel,
+      operation: AIOperationType.CHAT,
+      latencyMs: Date.now() - start,
+    });
+    return result;
+  } catch (err: unknown) {
+    const apiErr = err as { errorCode?: string; status?: number };
+    const canFallback =
+      Boolean(creds.fallbackLlmModel) &&
+      (apiErr?.errorCode === ErrorCodes.MODEL_UNAVAILABLE || apiErr?.status === 502);
+    if (!canFallback) throw err;
+
+    const fbStart = Date.now();
+    const fallback = createLLMProvider(creds.llmProvider, creds.llmApiKey, creds.fallbackLlmModel!);
+    const result = await fallback.generateResponse(prompt, systemInstruction);
+    void aiConfigService.recordUsage({
+      userId,
+      source,
+      provider: creds.llmProvider,
+      model: creds.fallbackLlmModel!,
+      operation: AIOperationType.CHAT,
+      latencyMs: Date.now() - fbStart,
+    });
+    return result;
+  }
+}
+
+async function generateStreamWithFallback(
+  creds: {
+    llmProvider: AIProvider;
+    llmApiKey: string;
+    llmModel: string;
+    fallbackLlmModel: string | null;
+  },
+  userId: string,
+  source: QuerySource,
+  prompt: string,
+  systemInstruction: string,
+) {
+  const start = Date.now();
+  const primary = createLLMProvider(creds.llmProvider, creds.llmApiKey, creds.llmModel);
+  try {
+    const stream = await primary.generateResponseStream(prompt, systemInstruction);
+    void aiConfigService.recordUsage({
+      userId,
+      source,
+      provider: creds.llmProvider,
+      model: creds.llmModel,
+      operation: AIOperationType.CHAT,
+      latencyMs: Date.now() - start,
+    });
+    return stream;
+  } catch (err: unknown) {
+    const apiErr = err as { errorCode?: string; status?: number };
+    const canFallback =
+      Boolean(creds.fallbackLlmModel) &&
+      (apiErr?.errorCode === ErrorCodes.MODEL_UNAVAILABLE || apiErr?.status === 502);
+    if (!canFallback) throw err;
+
+    const fbStart = Date.now();
+    const fallback = createLLMProvider(creds.llmProvider, creds.llmApiKey, creds.fallbackLlmModel!);
+    const stream = await fallback.generateResponseStream(prompt, systemInstruction);
+    void aiConfigService.recordUsage({
+      userId,
+      source,
+      provider: creds.llmProvider,
+      model: creds.fallbackLlmModel!,
+      operation: AIOperationType.CHAT,
+      latencyMs: Date.now() - fbStart,
+    });
+    return stream;
+  }
 }
 
 const SINGLE_DOC_SYSTEM_INSTRUCTION = `You are an intelligent Document Intelligence Assistant. Your ONLY source of truth is the text inside <document_context>.
@@ -142,11 +247,10 @@ async function queryDocument(
 
   try {
     const creds = await aiConfigService.resolveForUser(userId);
-    const userLlmProvider = createGeminiLLMProvider(creds.apiKey, creds.llmModel);
 
     const [document, queryEmbedding] = await Promise.all([
       documentRepository.findById(documentId),
-      getCachedQueryEmbedding(cleanQuestion, creds.apiKey, creds.embeddingModel),
+      getCachedQueryEmbedding(cleanQuestion, creds),
     ]);
 
     if (!document) {
@@ -185,7 +289,13 @@ async function queryDocument(
     }
 
     const { prompt } = buildPrompt(matches, cleanQuestion, document.originalName);
-    const llmResult = await userLlmProvider.generateResponse(prompt, SINGLE_DOC_SYSTEM_INSTRUCTION);
+    const llmResult = await generateWithFallback(
+      creds,
+      userId,
+      QuerySource.DASHBOARD,
+      prompt,
+      SINGLE_DOC_SYSTEM_INSTRUCTION,
+    );
     const rawAnswer = llmResult.text.trim();
     const answer = containsInternalPromptLeakage(rawAnswer)
       ? ErrMessages.notFoundInDocument
@@ -240,11 +350,10 @@ async function queryDocumentStream(
 
   try {
     const creds = await aiConfigService.resolveForUser(userId);
-    const userLlmProvider = createGeminiLLMProvider(creds.apiKey, creds.llmModel);
 
     const [document, queryEmbedding] = await Promise.all([
       documentRepository.findById(documentId),
-      getCachedQueryEmbedding(cleanQuestion, creds.apiKey, creds.embeddingModel),
+      getCachedQueryEmbedding(cleanQuestion, creds),
     ]);
 
     if (!document) {
@@ -289,7 +398,10 @@ async function queryDocumentStream(
     }
 
     const { prompt } = buildPrompt(matches, question, document.originalName);
-    const rawStream = await userLlmProvider.generateResponseStream(
+    const rawStream = await generateStreamWithFallback(
+      creds,
+      userId,
+      QuerySource.DASHBOARD,
       prompt,
       SINGLE_DOC_SYSTEM_INSTRUCTION,
     );
@@ -377,12 +489,7 @@ async function queryUserDocuments(
 
   try {
     const creds = await aiConfigService.resolveForUser(userId);
-    const userLlmProvider = createGeminiLLMProvider(creds.apiKey, creds.llmModel);
-    const queryEmbedding = await getCachedQueryEmbedding(
-      cleanQuestion,
-      creds.apiKey,
-      creds.embeddingModel,
-    );
+    const queryEmbedding = await getCachedQueryEmbedding(cleanQuestion, creds);
     const topK = env.TOP_K_RESULTS ? env.TOP_K_RESULTS * 2 : 10;
 
     // User isolation enforced in the SQL query — only searches documents belonging to userId
@@ -400,7 +507,13 @@ async function queryUserDocuments(
     }
 
     const { prompt } = buildPrompt(matches, cleanQuestion);
-    const llmResult = await userLlmProvider.generateResponse(prompt, MULTI_DOC_SYSTEM_INSTRUCTION);
+    const llmResult = await generateWithFallback(
+      creds,
+      userId,
+      source,
+      prompt,
+      MULTI_DOC_SYSTEM_INSTRUCTION,
+    );
     const rawAnswer = llmResult.text.trim();
     const answer = containsInternalPromptLeakage(rawAnswer)
       ? ErrMessages.notFoundInUserDocuments
@@ -464,12 +577,7 @@ async function queryUserDocumentsStream(
 
   try {
     const creds = await aiConfigService.resolveForUser(userId);
-    const userLlmProvider = createGeminiLLMProvider(creds.apiKey, creds.llmModel);
-    const queryEmbedding = await getCachedQueryEmbedding(
-      cleanQuestion,
-      creds.apiKey,
-      creds.embeddingModel,
-    );
+    const queryEmbedding = await getCachedQueryEmbedding(cleanQuestion, creds);
     const topK = env.TOP_K_RESULTS ? env.TOP_K_RESULTS * 2 : 10;
 
     // User isolation enforced in the SQL query — only searches documents belonging to userId
@@ -491,7 +599,10 @@ async function queryUserDocumentsStream(
     }
 
     const { prompt } = buildPrompt(matches, question);
-    const rawStream = await userLlmProvider.generateResponseStream(
+    const rawStream = await generateStreamWithFallback(
+      creds,
+      userId,
+      source,
       prompt,
       MULTI_DOC_SYSTEM_INSTRUCTION,
     );

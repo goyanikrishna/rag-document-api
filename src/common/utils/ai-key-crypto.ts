@@ -57,8 +57,10 @@ export function decryptApiKey(stored: string): string {
  */
 export function redactSecrets(input: string): string {
   return input
-    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_GEMINI_KEY]')
-    .replace(/AQ\.[0-9A-Za-z._-]{20,}/g, '[REDACTED_GEMINI_KEY]')
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]')
+    .replace(/AQ\.[0-9A-Za-z._-]{20,}/g, '[REDACTED_KEY]')
+    .replace(/sk-[0-9A-Za-z._-]{16,}/g, '[REDACTED_KEY]')
+    .replace(/gsk_[0-9A-Za-z._-]{16,}/g, '[REDACTED_KEY]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED_TOKEN]')
     .replace(/key=[A-Za-z0-9._-]+/gi, 'key=[REDACTED]');
 }

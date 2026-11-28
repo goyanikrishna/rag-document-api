@@ -72,7 +72,4 @@ export function createGeminiEmbeddingProvider(
   };
 }
 
-export default createGeminiEmbeddingProvider(
-  env.GEMINI_API_KEY || '',
-  env.GEMINI_EMBEDDING_MODEL,
-);
+export default createGeminiEmbeddingProvider(env.GEMINI_API_KEY || '', env.GEMINI_EMBEDDING_MODEL);

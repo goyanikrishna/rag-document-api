@@ -32,10 +32,14 @@ export const ErrMessages = {
   widgetOriginForbidden: 'This domain is not authorized to use this chat widget.',
 
   // ─── AI Config / BYOK ────────────────────────────────────────────────────
-  aiKeyRequired: 'Please configure your Gemini API key in AI Settings before using this feature.',
-  invalidAiKey: 'The provided Gemini API key is invalid, expired, or lacks required permissions.',
+  aiKeyRequired: 'Please configure your AI API key in AI Settings before using this feature.',
+  embeddingKeyRequired:
+    'Selected chat provider does not support embeddings. Please configure a Gemini or OpenAI embedding key.',
+  invalidAiKey: 'The provided AI API key is invalid, expired, or lacks required permissions.',
   invalidAiKeyFormat: 'API key contains invalid characters.',
-  aiQuotaExceeded: 'Your Gemini API key quota or billing limit has been exceeded.',
+  aiModelUnavailable:
+    'The configured AI model is unavailable or deprecated. Please select another model in AI Settings.',
+  aiQuotaExceeded: 'Your AI API key quota or billing limit has been exceeded.',
   aiRateLimitExceeded: 'AI quota or rate limit exceeded. Please wait a few moments and try again.',
   aiGenerationFailed: 'AI generation failed. Please try again later.',
   embeddingRateLimitExceeded:
@@ -75,6 +79,9 @@ export const SuccessMessages = {
 
   // ─── AI Config / BYOK ────────────────────────────────────────────────────
   aiConfigRetrieved: 'AI configuration retrieved successfully.',
-  aiConfigUpdated: 'AI API key verified and saved successfully.',
+  aiConfigUpdated: 'AI configuration verified and saved successfully.',
   aiConfigDeleted: 'AI API key removed successfully.',
+  aiModelsRetrieved: 'Available AI models retrieved successfully.',
+  documentsReindexed: 'Documents re-indexed successfully.',
+  aiUsageRetrieved: 'AI usage summary retrieved successfully.',
 };

@@ -51,6 +51,7 @@ export function getWidgetScript(): string {
   var state = {
     isOpen: false,
     isLoading: false,
+    abortController: null,
     config: {
       widget_enabled: true,
       widget_title: 'Ask AI Assistant',
@@ -213,6 +214,10 @@ export function getWidgetScript(): string {
 
   async function sendQuestion(question) {
     if (!question || state.isLoading) return;
+    if (state.abortController) {
+      state.abortController.abort();
+    }
+    state.abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
     state.isLoading = true;
     var sendBtn = shadow.getElementById('di-send');
     if (sendBtn) sendBtn.disabled = true;
@@ -240,7 +245,8 @@ export function getWidgetScript(): string {
       var res = await fetch(apiBase + '/api/widget/' + encodeURIComponent(widgetKey) + '/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: question, stream: true })
+        body: JSON.stringify({ question: question, stream: true }),
+        signal: state.abortController ? state.abortController.signal : undefined
       });
 
       if (!res.ok) {
@@ -294,9 +300,11 @@ export function getWidgetScript(): string {
         renderMessages();
       }
     } catch (err) {
+      if (err && err.name === 'AbortError') return;
       assistantMsg.content = 'Connection error. Please try again.';
       renderMessages();
     } finally {
+      state.abortController = null;
       state.isLoading = false;
       if (sendBtn) sendBtn.disabled = false;
     }
@@ -313,6 +321,13 @@ export function getWidgetScript(): string {
     if (closeBtn) closeBtn.addEventListener('click', function () { toggleModal(false); });
     if (clearBtn) {
       clearBtn.addEventListener('click', function () {
+        if (state.abortController) {
+          state.abortController.abort();
+          state.abortController = null;
+        }
+        state.isLoading = false;
+        var sendBtn = shadow.getElementById('di-send');
+        if (sendBtn) sendBtn.disabled = false;
         state.messages = [{ role: 'assistant', content: state.config.welcome_message }];
         renderMessages();
       });

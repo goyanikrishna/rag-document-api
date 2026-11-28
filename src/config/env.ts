@@ -22,6 +22,7 @@ const envSchema = Joi.object({
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('7d'),
   CORS_ORIGINS: Joi.string().default('http://localhost:3000,http://127.0.0.1:3000'),
+  FRONTEND_APP_URL: Joi.string().uri().default('http://localhost:3000'),
   AI_KEY_ENCRYPTION_SECRET: Joi.string().min(32).required(),
   ALLOW_PLATFORM_FALLBACK: Joi.boolean().default(false),
 }).unknown(true);
@@ -50,6 +51,7 @@ export const env = {
   JWT_SECRET: envVars.JWT_SECRET as string,
   JWT_EXPIRES_IN: envVars.JWT_EXPIRES_IN as string,
   CORS_ORIGINS: envVars.CORS_ORIGINS as string,
+  FRONTEND_APP_URL: envVars.FRONTEND_APP_URL as string,
   AI_KEY_ENCRYPTION_SECRET: envVars.AI_KEY_ENCRYPTION_SECRET as string,
   ALLOW_PLATFORM_FALLBACK: Boolean(envVars.ALLOW_PLATFORM_FALLBACK),
 };

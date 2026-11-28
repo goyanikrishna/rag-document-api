@@ -29,21 +29,43 @@ model User {
 }
 
 model UserAIConfig {
-  id              String    @id @default(uuid()) @db.Uuid
-  userId          String    @unique @map("user_id") @db.Uuid
-  provider        String    @default("GEMINI")
-  authType        String    @default("BYOK") @map("auth_type")
-  llmModel        String    @default("gemini-2.5-flash") @map("llm_model")
-  embeddingModel  String    @default("gemini-embedding-001") @map("embedding_model")
-  encryptedApiKey String?   @map("encrypted_api_key")
-  keyLast4        String?   @map("key_last4")
-  keyStatus       String    @default("ACTIVE") @map("key_status")
-  lastVerifiedAt  DateTime? @map("last_verified_at")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                     String    @id @default(uuid()) @db.Uuid
+  userId                 String    @unique @map("user_id") @db.Uuid
+  provider               String    @default("GEMINI")
+  authType               String    @default("BYOK") @map("auth_type")
+  llmModel               String    @default("gemini-2.5-flash") @map("llm_model")
+  fallbackLlmModel       String?   @map("fallback_llm_model")
+  embeddingProvider      String    @default("GEMINI") @map("embedding_provider")
+  embeddingModel         String    @default("gemini-embedding-001") @map("embedding_model")
+  encryptedApiKey        String?   @map("encrypted_api_key")
+  keyLast4               String?   @map("key_last4")
+  encryptedEmbeddingKey  String?   @map("encrypted_embedding_key")
+  embeddingKeyLast4      String?   @map("embedding_key_last4")
+  keyStatus              String    @default("ACTIVE") @map("key_status")
+  lastVerifiedAt         DateTime? @map("last_verified_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_ai_configs")
+}
+
+model AIUsageLog {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  source           String   @default("DASHBOARD")
+  provider         String
+  model            String
+  operation        String
+  promptTokens     Int      @default(0) @map("prompt_tokens")
+  completionTokens Int      @default(0) @map("completion_tokens")
+  totalTokens      Int      @default(0) @map("total_tokens")
+  latencyMs        Int      @default(0) @map("latency_ms")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("ai_usage_logs")
 }
 
 model AuditLog {
@@ -69,8 +91,10 @@ model Document {
   filename       String          @unique
   mimeType       String          @map("mime_type")
   size           Int
-  status         String          @default("PENDING")
-  processedAt    DateTime?       @map("processed_at")
+  status            String          @default("PENDING")
+  embeddingProvider String          @default("GEMINI") @map("embedding_provider")
+  embeddingModel    String          @default("gemini-embedding-001") @map("embedding_model")
+  processedAt       DateTime?       @map("processed_at")
   errorMessage   String?         @map("error_message")
   uploadedAt     DateTime        @default(now()) @map("uploaded_at")
   user           User?           @relation(fields: [userId], references: [id], onDelete: Cascade)

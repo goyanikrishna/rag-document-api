@@ -4,6 +4,8 @@ export interface ICreateDocumentInput {
   filename: string;
   mimeType: string;
   size: number;
+  embeddingProvider?: string;
+  embeddingModel?: string;
 }
 
 export interface ICreateChunkInput {
