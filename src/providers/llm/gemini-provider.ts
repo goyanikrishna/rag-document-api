@@ -1,25 +1,38 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import httpStatus from 'http-status';
-// config
 import { env } from '@/config/env';
 import { logger } from '@/config/logger';
-// common
 import APIError from '@/common/errors/api-error';
 import { ErrorCodes } from '@/common/constants/error-codes';
-// interfaces
-import { IChatMessage, ILLMResponse } from './llm-provider.interface';
-
-const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
-const modelName = env.GEMINI_MODEL;
+import { ErrMessages } from '@/common/constants/app-messages';
+import { redactSecrets } from '@/common/utils/ai-key-crypto';
+import { IChatMessage, ILLMProvider, ILLMResponse } from './llm-provider.interface';
 
 function handleGeminiError(error: any, operation: string): never {
-  logger.error(`Gemini LLM API ${operation} Error: ${error.message}`);
-  const errorMsg = error?.message || '';
+  const safeMsg = redactSecrets(error?.message || 'Unknown Gemini error');
+  logger.error(`Gemini LLM API ${operation} Error: ${safeMsg}`);
+
+  const isInvalidKey =
+    safeMsg.includes('API_KEY_INVALID') ||
+    safeMsg.includes('API key not valid') ||
+    safeMsg.includes('PERMISSION_DENIED') ||
+    error?.status === 401 ||
+    error?.status === 403;
+
+  if (isInvalidKey) {
+    throw new APIError(
+      ErrMessages.invalidAiKey,
+      httpStatus.BAD_REQUEST as number,
+      true,
+      ErrorCodes.INVALID_AI_KEY,
+    );
+  }
+
   const isRateLimit =
-    errorMsg.includes('429') ||
-    errorMsg.includes('Too Many Requests') ||
-    errorMsg.includes('Quota exceeded') ||
-    errorMsg.includes('RESOURCE_EXHAUSTED') ||
+    safeMsg.includes('429') ||
+    safeMsg.includes('Too Many Requests') ||
+    safeMsg.includes('Quota exceeded') ||
+    safeMsg.includes('RESOURCE_EXHAUSTED') ||
     error?.status === 429;
 
   if (isRateLimit) {
@@ -32,7 +45,7 @@ function handleGeminiError(error: any, operation: string): never {
   }
 
   throw new APIError(
-    `AI Generation failed: ${error.message}`,
+    'AI generation failed. Please try again later.',
     httpStatus.BAD_GATEWAY as number,
     true,
     ErrorCodes.INTERNAL_SERVER_ERROR,
@@ -40,106 +53,109 @@ function handleGeminiError(error: any, operation: string): never {
 }
 
 /**
- * Generates a standard (non-streaming) text response.
+ * Factory creating a request-scoped Gemini LLM provider using the user's API key.
  */
-async function generateResponse(prompt: string, systemInstruction?: string): Promise<ILLMResponse> {
-  try {
-    const model = genAI.getGenerativeModel({
-      model: modelName,
-      systemInstruction: systemInstruction
-        ? ({ role: 'system', parts: [{ text: systemInstruction }] } as any)
-        : undefined,
-    });
+export function createGeminiLLMProvider(
+  apiKey: string,
+  modelName: string = env.GEMINI_MODEL,
+): ILLMProvider {
+  const genAI = new GoogleGenerativeAI(apiKey);
 
-    const result = await model.generateContent(prompt);
-    const response = result.response;
-    const text = response.text();
+  async function generateResponse(
+    prompt: string,
+    systemInstruction?: string,
+  ): Promise<ILLMResponse> {
+    try {
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        systemInstruction: systemInstruction
+          ? ({ role: 'system', parts: [{ text: systemInstruction }] } as any)
+          : undefined,
+      });
 
-    if (!text) {
-      throw new Error('Received empty response from Gemini API.');
-    }
+      const result = await model.generateContent(prompt);
+      const text = result.response.text();
 
-    return { text };
-  } catch (error: any) {
-    handleGeminiError(error, 'Generation');
-  }
-}
-
-/**
- * Generates a chat response given a history of messages. (FOR NOW NOT IN USE)
- */
-async function generateChatResponse(
-  messages: IChatMessage[],
-  systemInstruction?: string,
-): Promise<ILLMResponse> {
-  try {
-    const model = genAI.getGenerativeModel({
-      model: modelName,
-      systemInstruction: systemInstruction
-        ? ({ role: 'system', parts: [{ text: systemInstruction }] } as any)
-        : undefined,
-    });
-
-    const history = messages.slice(0, -1).map((msg) => ({
-      role: msg.role === 'model' ? 'model' : 'user',
-      parts: [{ text: msg.content }],
-    }));
-
-    const chat = model.startChat({ history });
-    const lastMessage = messages[messages.length - 1].content;
-
-    const result = await chat.sendMessage(lastMessage);
-    const response = result.response;
-    const text = response.text();
-
-    if (!text) {
-      throw new Error('Received empty chat response from Gemini API.');
-    }
-
-    return { text };
-  } catch (error: any) {
-    handleGeminiError(error, 'Chat');
-  }
-}
-
-/**
- * Generates a streaming text response.
- */
-async function generateResponseStream(
-  prompt: string,
-  systemInstruction?: string,
-): Promise<AsyncGenerator<string, void, unknown>> {
-  try {
-    const model = genAI.getGenerativeModel({
-      model: modelName,
-      systemInstruction: systemInstruction
-        ? ({ role: 'system', parts: [{ text: systemInstruction }] } as any)
-        : undefined,
-    });
-
-    const resultStream = await model.generateContentStream(prompt);
-
-    async function* makeGenerator() {
-      try {
-        for await (const chunk of resultStream.stream) {
-          const text = chunk.text();
-          if (text) {
-            yield text;
-          }
-        }
-      } catch (streamIterError: any) {
-        handleGeminiError(streamIterError, 'Streaming Chunk');
+      if (!text) {
+        throw new Error('Received empty response from Gemini API.');
       }
-    }
 
-    return makeGenerator();
-  } catch (error: any) {
-    handleGeminiError(error, 'Streaming');
+      return { text };
+    } catch (error: any) {
+      handleGeminiError(error, 'Generation');
+    }
   }
+
+  async function generateChatResponse(
+    messages: IChatMessage[],
+    systemInstruction?: string,
+  ): Promise<ILLMResponse> {
+    try {
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        systemInstruction: systemInstruction
+          ? ({ role: 'system', parts: [{ text: systemInstruction }] } as any)
+          : undefined,
+      });
+
+      const history = messages.slice(0, -1).map((msg) => ({
+        role: msg.role === 'model' ? 'model' : 'user',
+        parts: [{ text: msg.content }],
+      }));
+
+      const chat = model.startChat({ history });
+      const lastMessage = messages[messages.length - 1].content;
+      const result = await chat.sendMessage(lastMessage);
+      const text = result.response.text();
+
+      if (!text) {
+        throw new Error('Received empty chat response from Gemini API.');
+      }
+
+      return { text };
+    } catch (error: any) {
+      handleGeminiError(error, 'Chat');
+    }
+  }
+
+  async function generateResponseStream(
+    prompt: string,
+    systemInstruction?: string,
+  ): Promise<AsyncGenerator<string, void, unknown>> {
+    try {
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        systemInstruction: systemInstruction
+          ? ({ role: 'system', parts: [{ text: systemInstruction }] } as any)
+          : undefined,
+      });
+
+      const resultStream = await model.generateContentStream(prompt);
+
+      async function* makeGenerator() {
+        try {
+          for await (const chunk of resultStream.stream) {
+            const text = chunk.text();
+            if (text) {
+              yield text;
+            }
+          }
+        } catch (streamIterError: any) {
+          handleGeminiError(streamIterError, 'Streaming Chunk');
+        }
+      }
+
+      return makeGenerator();
+    } catch (error: any) {
+      handleGeminiError(error, 'Streaming');
+    }
+  }
+
+  return {
+    generateResponse,
+    generateChatResponse,
+    generateResponseStream,
+  };
 }
 
-export default {
-  generateResponse,
-  generateChatResponse,
-  generateResponseStream,
-};
+export default createGeminiLLMProvider(env.GEMINI_API_KEY || '', env.GEMINI_MODEL);

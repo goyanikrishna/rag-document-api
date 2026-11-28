@@ -6,6 +6,7 @@ import { logger } from '@/config/logger';
 import { prisma } from '@/database/client';
 // common
 import APIError from '@/common/errors/api-error';
+import { DocumentStatus } from '@/common/enums/document-status.enum';
 // interfaces
 import { ISimilarChunkResult } from '@/modules/rag/interfaces/rag.interface';
 
@@ -30,7 +31,7 @@ async function findSimilarChunks(
       FROM "document_chunks" c
       JOIN "documents" d ON c.document_id = d.id
       WHERE c.document_id = CAST(${documentId} AS uuid)
-        AND d.status = 'PROCESSED'
+        AND d.status = ${DocumentStatus.READY}
         AND (1.0 - (c.embedding <=> CAST(${JSON.stringify(queryEmbedding)} AS vector))) >= ${minSimilarity}
       ORDER BY c.embedding <=> CAST(${JSON.stringify(queryEmbedding)} AS vector) ASC
       LIMIT ${limit}
@@ -74,7 +75,7 @@ async function findSimilarChunksByUser(
       FROM "document_chunks" c
       JOIN "documents" d ON c.document_id = d.id
       WHERE d.user_id = CAST(${userId} AS uuid)
-        AND d.status = 'PROCESSED'
+        AND d.status = ${DocumentStatus.READY}
         AND (1.0 - (c.embedding <=> CAST(${JSON.stringify(queryEmbedding)} AS vector))) >= ${minSimilarity}
       ORDER BY c.embedding <=> CAST(${JSON.stringify(queryEmbedding)} AS vector) ASC
       LIMIT ${limit}

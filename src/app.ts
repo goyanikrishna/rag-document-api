@@ -7,6 +7,7 @@ import authRoutes from '@/modules/auth/auth.routes';
 import documentRoutes from '@/modules/document/document.routes';
 import ragRoutes from '@/modules/rag/rag.routes';
 import widgetRoutes from '@/modules/widget/widget.routes';
+import aiConfigRoutes from '@/modules/ai-config/ai-config.routes';
 import widgetController from '@/modules/widget/controllers/widget.controller';
 import { errorHandler } from '@/common/middlewares/error-handler';
 import { env } from '@/config/env';
@@ -30,7 +31,11 @@ const corsOptions: CorsOptions = {
       return callback(null, true);
     }
     return callback(
-      new APIError(`CORS policy: Origin "${origin}" is not allowed.`, httpStatus.FORBIDDEN as number, true),
+      new APIError(
+        `CORS policy: Origin "${origin}" is not allowed.`,
+        httpStatus.FORBIDDEN as number,
+        true,
+      ),
     );
   },
   credentials: true,
@@ -122,6 +127,7 @@ app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/rag', ragRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/widget', widgetRoutes);
+app.use('/api/ai-config', aiConfigRoutes);
 
 // 8. Fallback: Route Not Found (404)
 app.use((req, res, next) => {

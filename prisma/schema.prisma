@@ -23,8 +23,43 @@ model User {
   updatedAt      DateTime       @updatedAt @map("updated_at")
   documents      Document[]
   queryHistories QueryHistory[]
+  aiConfig       UserAIConfig?
 
   @@map("users")
+}
+
+model UserAIConfig {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @unique @map("user_id") @db.Uuid
+  provider        String    @default("GEMINI")
+  authType        String    @default("BYOK") @map("auth_type")
+  llmModel        String    @default("gemini-2.5-flash") @map("llm_model")
+  embeddingModel  String    @default("gemini-embedding-001") @map("embedding_model")
+  encryptedApiKey String?   @map("encrypted_api_key")
+  keyLast4        String?   @map("key_last4")
+  keyStatus       String    @default("ACTIVE") @map("key_status")
+  lastVerifiedAt  DateTime? @map("last_verified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_ai_configs")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String?  @map("user_id") @db.Uuid
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id")
+  metadata     Json?
+  ipAddress    String?  @map("ip_address")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
 }
 
 model Document {

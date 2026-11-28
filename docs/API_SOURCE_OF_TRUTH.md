@@ -469,3 +469,46 @@ data: {"message":"Human-readable error description"}
 - **Auth**: Public (rate-limited: 20 req/min per IP; enforces `widget_enabled` and `allowed_origins`)
 - **Request Body**: `{ "question": "string (1..1000)", "stream": true | false }`
 - **Success (`200`)**: Standard RAG JSON response or SSE stream (`metadata`, `content`, `done`, `error`).
+
+
+---
+
+## 6. AI Configuration / BYOK Module
+
+### 6.1 Get Current User AI Config
+- **Endpoint**: `GET /api/ai-config`
+- **Auth**: Bearer JWT required
+- **Success (`200`)**:
+```json
+{
+  "success": true,
+  "status": 200,
+  "message": "AI configuration retrieved successfully.",
+  "data": {
+    "provider": "GEMINI",
+    "auth_type": "BYOK",
+    "llm_model": "gemini-2.5-flash",
+    "embedding_model": "gemini-embedding-001",
+    "has_api_key": true,
+    "key_last4": "6lAw",
+    "key_status": "ACTIVE",
+    "last_verified_at": "2026-11-28T06:45:00.000Z",
+    "platform_fallback_enabled": false
+  }
+}
+```
+
+### 6.2 Verify & Save / Replace AI API Key
+- **Endpoint**: `PUT /api/ai-config`
+- **Auth**: Bearer JWT required (rate-limited: 10 req/min per IP)
+- **Request Body** (at least one field required):
+  - `api_key` (string, 20–256 chars, optional) — verified live against Gemini before AES-256-GCM encryption
+  - `llm_model` (string, optional)
+  - `embedding_model` (string, optional)
+- **Success (`200`)**: Same shape as `GET /api/ai-config` (never returns the raw or encrypted key).
+- **Errors**: `400 INVALID_AI_KEY`, `400 VALIDATION_ERROR`, `429 TOO_MANY_REQUESTS`.
+
+### 6.3 Delete Stored AI API Key
+- **Endpoint**: `DELETE /api/ai-config/key`
+- **Auth**: Bearer JWT required (rate-limited: 10 req/min per IP)
+- **Success (`200`)**: Same shape as `GET /api/ai-config` with `has_api_key: false` and `key_last4: null`.

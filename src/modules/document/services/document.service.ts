@@ -12,8 +12,9 @@ import { ErrorCodes } from '@/common/constants/error-codes';
 import { DocumentStatus } from '@/common/enums/document-status.enum';
 // providers
 import parserFactory from '@/providers/parser/parser-factory';
-import embeddingProvider from '@/providers/embedding/langchain-gemini-embeddings-provider';
+import { createGeminiEmbeddingProvider } from '@/providers/embedding/langchain-gemini-embeddings-provider';
 // modules
+import aiConfigService from '@/modules/ai-config/services/ai-config.service';
 import documentRepository from '@/modules/document/repositories/document.repository';
 import chunkerService from '@/modules/rag/services/chunker.service';
 // interfaces
@@ -30,6 +31,10 @@ import {
  * Tracks full processing lifecycle: PENDING -> PROCESSING -> READY / FAILED.
  */
 async function uploadAndProcess(file: Express.Multer.File, userId: string): Promise<Document> {
+  // 0. Resolve user's BYOK (or fallback) credentials before creating DB records
+  const creds = await aiConfigService.resolveForUser(userId);
+  const userEmbeddingProvider = createGeminiEmbeddingProvider(creds.apiKey, creds.embeddingModel);
+
   // 1. Resolve parser matching MIME type and parse content
   const fileBuffer = file.buffer || fs.readFileSync(file.path);
   const parser = parserFactory.getParser(file.mimetype, file.originalname);
@@ -82,7 +87,7 @@ async function uploadAndProcess(file: Express.Multer.File, userId: string): Prom
 
     // 5. Generate embeddings in batches for efficiency
     const textsToEmbed = chunkInputs.map((c) => c.content);
-    const embeddings = await embeddingProvider.generateEmbeddings(textsToEmbed);
+    const embeddings = await userEmbeddingProvider.generateEmbeddings(textsToEmbed);
 
     // 6. Structure chunk data with vectors
     const chunksToInsert: ICreateChunkInput[] = chunkInputs.map((chunk, index) => ({
@@ -108,6 +113,11 @@ async function uploadAndProcess(file: Express.Multer.File, userId: string): Prom
     return document;
   } catch (error: any) {
     logger.error(`Ingestion failed for document ID: ${document.id}. Error: ${error.message}`);
+    if (error?.errorCode === ErrorCodes.INVALID_AI_KEY) {
+      await aiConfigService.markKeyStatus(userId, 'INVALID').catch(() => {});
+    } else if (error?.errorCode === ErrorCodes.TOO_MANY_REQUESTS) {
+      await aiConfigService.markKeyStatus(userId, 'QUOTA_EXCEEDED').catch(() => {});
+    }
     // Mark status as FAILED and record error message
     await documentRepository
       .updateStatus(document.id, DocumentStatus.FAILED, null, error.message || 'Processing failed')

@@ -44,6 +44,14 @@ export const ErrorCodes = {
   /** No relevant content found in the document(s) for the given question */
   NO_RELEVANT_CONTENT: 'NO_RELEVANT_CONTENT',
 
+  // ─── AI Config / BYOK ────────────────────────────────────────────────────────
+  /** User must configure a valid AI API key before using AI features */
+  AI_KEY_REQUIRED: 'AI_KEY_REQUIRED',
+  /** Provided or stored AI API key is invalid, expired, or revoked */
+  INVALID_AI_KEY: 'INVALID_AI_KEY',
+  /** Stored AI API key quota or billing is exhausted */
+  AI_KEY_QUOTA_EXCEEDED: 'AI_KEY_QUOTA_EXCEEDED',
+
   // ─── Widget ──────────────────────────────────────────────────────────────────
   /** Widget key is invalid or does not exist */
   WIDGET_NOT_FOUND: 'WIDGET_NOT_FOUND',

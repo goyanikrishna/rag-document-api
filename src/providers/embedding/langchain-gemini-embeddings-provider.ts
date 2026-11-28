@@ -1,105 +1,112 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import httpStatus from 'http-status';
-// config
 import { env } from '@/config/env';
 import { logger } from '@/config/logger';
-// common
 import APIError from '@/common/errors/api-error';
+import { ErrorCodes } from '@/common/constants/error-codes';
+import { ErrMessages } from '@/common/constants/app-messages';
+import { redactSecrets } from '@/common/utils/ai-key-crypto';
+import { IEmbeddingProvider } from './embedding-provider.interface';
 
-const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
-const modelName = env.GEMINI_EMBEDDING_MODEL;
+function handleEmbeddingError(error: any, operation: string): never {
+  const safeMsg = redactSecrets(error?.message || 'Unknown embedding error');
+  logger.error(`Embedding Provider ${operation} Error: ${safeMsg}`);
 
-/**
- * Generates a single embedding for a given text.
- */
-async function generateEmbedding(text: string): Promise<number[]> {
-  try {
-    const model = genAI.getGenerativeModel({ model: modelName });
-    const result = await model.embedContent({
-      content: { role: 'user', parts: [{ text }] },
-      outputDimensionality: 768,
-    } as any);
+  const isInvalidKey =
+    safeMsg.includes('API_KEY_INVALID') ||
+    safeMsg.includes('API key not valid') ||
+    safeMsg.includes('PERMISSION_DENIED') ||
+    error?.status === 401 ||
+    error?.status === 403;
 
-    if (!result.embedding || !result.embedding.values) {
-      throw new Error('Received empty embedding values from Gemini API.');
-    }
-
-    return result.embedding.values;
-  } catch (error: any) {
-    logger.error(`Embedding Provider Error: ${error.message}`);
-    const errorMsg = error?.message || '';
-    const isRateLimit =
-      errorMsg.includes('429') ||
-      errorMsg.includes('Too Many Requests') ||
-      errorMsg.includes('Quota exceeded') ||
-      errorMsg.includes('RESOURCE_EXHAUSTED') ||
-      error?.status === 429;
-
-    if (isRateLimit) {
-      throw new APIError(
-        'AI rate limit or free quota exceeded for embeddings. Please wait a few moments and try again.',
-        httpStatus.TOO_MANY_REQUESTS as number,
-        true,
-      );
-    }
-
+  if (isInvalidKey) {
     throw new APIError(
-      `Embedding generation failed: ${error.message}`,
-      httpStatus.BAD_GATEWAY as number,
+      ErrMessages.invalidAiKey,
+      httpStatus.BAD_REQUEST as number,
       true,
+      ErrorCodes.INVALID_AI_KEY,
     );
   }
+
+  const isRateLimit =
+    safeMsg.includes('429') ||
+    safeMsg.includes('Too Many Requests') ||
+    safeMsg.includes('Quota exceeded') ||
+    safeMsg.includes('RESOURCE_EXHAUSTED') ||
+    error?.status === 429;
+
+  if (isRateLimit) {
+    throw new APIError(
+      'AI rate limit or free quota exceeded for embeddings. Please wait a few moments and try again.',
+      httpStatus.TOO_MANY_REQUESTS as number,
+      true,
+      ErrorCodes.TOO_MANY_REQUESTS,
+    );
+  }
+
+  throw new APIError(
+    'Embedding generation failed. Please try again later.',
+    httpStatus.BAD_GATEWAY as number,
+    true,
+    ErrorCodes.INTERNAL_SERVER_ERROR,
+  );
 }
 
 /**
- * Generates embeddings in batches for efficiency.
+ * Factory creating a request-scoped Gemini Embedding provider using the user's API key.
  */
-async function generateEmbeddings(texts: string[]): Promise<number[][]> {
-  try {
-    const model = genAI.getGenerativeModel({ model: modelName });
+export function createGeminiEmbeddingProvider(
+  apiKey: string,
+  modelName: string = env.GEMINI_EMBEDDING_MODEL,
+): IEmbeddingProvider {
+  const genAI = new GoogleGenerativeAI(apiKey);
 
-    const batchResult = await model.batchEmbedContents({
-      requests: texts.map(
-        (text) =>
-          ({
-            content: { role: 'user', parts: [{ text }] },
-            outputDimensionality: 768,
-          }) as any,
-      ),
-    });
+  async function generateEmbedding(text: string): Promise<number[]> {
+    try {
+      const model = genAI.getGenerativeModel({ model: modelName });
+      const result = await model.embedContent({
+        content: { role: 'user', parts: [{ text }] },
+        outputDimensionality: 768,
+      } as any);
 
-    if (!batchResult.embeddings) {
-      throw new Error('Received empty batch embedding values from Gemini API.');
+      if (!result.embedding || !result.embedding.values) {
+        throw new Error('Received empty embedding values from Gemini API.');
+      }
+
+      return result.embedding.values;
+    } catch (error: any) {
+      handleEmbeddingError(error, 'Single');
     }
-
-    return batchResult.embeddings.map((emb) => emb.values);
-  } catch (error: any) {
-    logger.error(`Embedding Provider Batch Error: ${error.message}`);
-    const errorMsg = error?.message || '';
-    const isRateLimit =
-      errorMsg.includes('429') ||
-      errorMsg.includes('Too Many Requests') ||
-      errorMsg.includes('Quota exceeded') ||
-      errorMsg.includes('RESOURCE_EXHAUSTED') ||
-      error?.status === 429;
-
-    if (isRateLimit) {
-      throw new APIError(
-        'AI rate limit or free quota exceeded for embeddings. Please wait a few moments and try again.',
-        httpStatus.TOO_MANY_REQUESTS as number,
-        true,
-      );
-    }
-
-    throw new APIError(
-      `Batch embedding generation failed: ${error.message}`,
-      httpStatus.BAD_GATEWAY as number,
-      true,
-    );
   }
+
+  async function generateEmbeddings(texts: string[]): Promise<number[][]> {
+    try {
+      const model = genAI.getGenerativeModel({ model: modelName });
+
+      const batchResult = await model.batchEmbedContents({
+        requests: texts.map(
+          (text) =>
+            ({
+              content: { role: 'user', parts: [{ text }] },
+              outputDimensionality: 768,
+            }) as any,
+        ),
+      });
+
+      if (!batchResult.embeddings) {
+        throw new Error('Received empty batch embedding values from Gemini API.');
+      }
+
+      return batchResult.embeddings.map((emb) => emb.values);
+    } catch (error: any) {
+      handleEmbeddingError(error, 'Batch');
+    }
+  }
+
+  return {
+    generateEmbedding,
+    generateEmbeddings,
+  };
 }
 
-export default {
-  generateEmbedding,
-  generateEmbeddings,
-};
+export default createGeminiEmbeddingProvider(env.GEMINI_API_KEY || '', env.GEMINI_EMBEDDING_MODEL);

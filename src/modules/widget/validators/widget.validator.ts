@@ -11,7 +11,9 @@ export default {
       primary_color: Joi.string()
         .pattern(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/)
         .optional()
-        .messages({ 'string.pattern.base': 'primary_color must be a valid hex color (e.g. #2563eb).' }),
+        .messages({
+          'string.pattern.base': 'primary_color must be a valid hex color (e.g. #2563eb).',
+        }),
       allowed_origins: Joi.array().items(Joi.string().trim().max(255)).max(20).optional(),
     }).min(1),
   },

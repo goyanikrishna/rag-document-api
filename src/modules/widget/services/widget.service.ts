@@ -3,10 +3,7 @@ import httpStatus from 'http-status';
 import APIError from '@/common/errors/api-error';
 import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
-import {
-  generateEncryptedWidgetKey,
-  verifyEncryptedWidgetKey,
-} from '@/common/utils/widget-key';
+import { generateEncryptedWidgetKey, verifyEncryptedWidgetKey } from '@/common/utils/widget-key';
 import { TTLCache } from '@/common/utils/ttl-cache';
 import userRepository from '@/modules/auth/repositories/user.repository';
 import ragService from '@/modules/rag/services/rag.service';

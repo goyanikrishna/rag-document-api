@@ -9,9 +9,9 @@ const envSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
   PORT: Joi.number().integer().default(8001),
   DATABASE_URL: Joi.string().uri().required(),
-  GEMINI_API_KEY: Joi.string().required(),
-  GEMINI_MODEL: Joi.string().required(),
-  GEMINI_EMBEDDING_MODEL: Joi.string().required(),
+  GEMINI_API_KEY: Joi.string().allow('').optional(),
+  GEMINI_MODEL: Joi.string().default('gemini-2.5-flash'),
+  GEMINI_EMBEDDING_MODEL: Joi.string().default('gemini-embedding-001'),
   UPLOAD_PATH: Joi.string().default('uploads'),
   MAX_UPLOAD_SIZE: Joi.number().integer().default(20971520), // 20MB in bytes
   CHUNK_SIZE: Joi.number().integer().default(1000),
@@ -22,6 +22,8 @@ const envSchema = Joi.object({
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('7d'),
   CORS_ORIGINS: Joi.string().default('http://localhost:3000,http://127.0.0.1:3000'),
+  AI_KEY_ENCRYPTION_SECRET: Joi.string().min(32).required(),
+  ALLOW_PLATFORM_FALLBACK: Joi.boolean().default(false),
 }).unknown(true);
 
 const { error, value: envVars } = envSchema.validate(process.env, { abortEarly: false });
@@ -48,6 +50,8 @@ export const env = {
   JWT_SECRET: envVars.JWT_SECRET as string,
   JWT_EXPIRES_IN: envVars.JWT_EXPIRES_IN as string,
   CORS_ORIGINS: envVars.CORS_ORIGINS as string,
+  AI_KEY_ENCRYPTION_SECRET: envVars.AI_KEY_ENCRYPTION_SECRET as string,
+  ALLOW_PLATFORM_FALLBACK: Boolean(envVars.ALLOW_PLATFORM_FALLBACK),
 };
 
 // Resolve upload path to an absolute path

@@ -43,7 +43,9 @@ export function verifyEncryptedWidgetKey(token: string, expectedUserId: string):
     const decipher = crypto.createDecipheriv(ALGORITHM, getEncryptionKey(), iv);
     decipher.setAuthTag(authTag);
 
-    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString(
+      'utf8',
+    );
     const parsed = JSON.parse(decrypted) as { uid?: string };
 
     if (!parsed.uid || parsed.uid.length !== expectedUserId.length) {

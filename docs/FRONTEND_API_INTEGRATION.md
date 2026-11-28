@@ -237,3 +237,13 @@ Any external website can embed the floating Q&A chat modal by pasting the genera
 ```html
 <script src="https://your-api-domain/widget.js" data-widget-key="wk_..." defer></script>
 ```
+
+
+---
+
+## AI Settings (BYOK — Gemini API Key)
+
+Admins can manage their own encrypted Gemini API key via:
+- `GET /api/ai-config` — Retrieve masked key status (`has_api_key`, `key_last4`, `key_status`, `last_verified_at`)
+- `PUT /api/ai-config` — Verify a Gemini API key live and store it encrypted (`AES-256-GCM`)
+- `DELETE /api/ai-config/key` — Remove the stored API key

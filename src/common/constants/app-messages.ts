@@ -30,6 +30,11 @@ export const ErrMessages = {
   widgetNotFound: 'Invalid or unknown widget key.',
   widgetDisabled: 'This chat widget is currently disabled by its administrator.',
   widgetOriginForbidden: 'This domain is not authorized to use this chat widget.',
+
+  // ─── AI Config / BYOK ────────────────────────────────────────────────────
+  aiKeyRequired: 'Please configure your Gemini API key in AI Settings before using this feature.',
+  invalidAiKey: 'The provided Gemini API key is invalid, expired, or lacks required permissions.',
+  aiQuotaExceeded: 'Your Gemini API key quota or billing limit has been exceeded.',
 };
 
 export const SuccessMessages = {
@@ -53,4 +58,9 @@ export const SuccessMessages = {
   widgetSettingsUpdated: 'Widget settings updated successfully.',
   widgetKeyRotated: 'Widget key rotated successfully.',
   widgetConfigRetrieved: 'Widget configuration retrieved successfully.',
+
+  // ─── AI Config / BYOK ────────────────────────────────────────────────────
+  aiConfigRetrieved: 'AI configuration retrieved successfully.',
+  aiConfigUpdated: 'AI API key verified and saved successfully.',
+  aiConfigDeleted: 'AI API key removed successfully.',
 };
