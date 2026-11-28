@@ -23,7 +23,7 @@ declare global {
  * Enforces a valid, non-expired JWT Bearer token from the Authorization header.
  * Rejects all requests without a proper token. Does NOT accept x-user-id header.
  */
-export function authenticateUser(req: Request, res: Response, next: NextFunction): void {
+export function authenticateUser(req: Request, _res: Response, next: NextFunction): void {
   try {
     const authHeader = req.headers.authorization;
 
@@ -44,7 +44,7 @@ export function authenticateUser(req: Request, res: Response, next: NextFunction
       true,
       ErrorCodes.AUTHENTICATION_REQUIRED,
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof APIError) {
       return next(error);
     }

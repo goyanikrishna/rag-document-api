@@ -1,57 +1,8 @@
 import { Content, GoogleGenerativeAI } from '@google/generative-ai';
-import httpStatus from 'http-status';
 import { env } from '@/config/env';
-import { logger } from '@/config/logger';
-import APIError from '@/common/errors/api-error';
-import { ErrorCodes } from '@/common/constants/error-codes';
 import { ErrMessages } from '@/common/constants/app-messages';
-import { redactSecrets } from '@/common/utils/ai-key-crypto';
+import { handleGeminiProviderError } from '@/common/utils/gemini-error';
 import { IChatMessage, ILLMProvider, ILLMResponse } from './llm-provider.interface';
-
-function handleGeminiError(error: unknown, operation: string): never {
-  const err = error as { message?: string; status?: number };
-  const safeMsg = redactSecrets(err?.message || 'Unknown Gemini error');
-  logger.error(`Gemini LLM API ${operation} Error: ${safeMsg}`);
-
-  const isInvalidKey =
-    safeMsg.includes('API_KEY_INVALID') ||
-    safeMsg.includes('API key not valid') ||
-    safeMsg.includes('PERMISSION_DENIED') ||
-    err?.status === 401 ||
-    err?.status === 403;
-
-  if (isInvalidKey) {
-    throw new APIError(
-      ErrMessages.invalidAiKey,
-      httpStatus.BAD_REQUEST as number,
-      true,
-      ErrorCodes.INVALID_AI_KEY,
-    );
-  }
-
-  const isRateLimit =
-    safeMsg.includes('429') ||
-    safeMsg.includes('Too Many Requests') ||
-    safeMsg.includes('Quota exceeded') ||
-    safeMsg.includes('RESOURCE_EXHAUSTED') ||
-    err?.status === 429;
-
-  if (isRateLimit) {
-    throw new APIError(
-      ErrMessages.aiRateLimitExceeded,
-      httpStatus.TOO_MANY_REQUESTS as number,
-      true,
-      ErrorCodes.TOO_MANY_REQUESTS,
-    );
-  }
-
-  throw new APIError(
-    ErrMessages.aiGenerationFailed,
-    httpStatus.BAD_GATEWAY as number,
-    true,
-    ErrorCodes.INTERNAL_SERVER_ERROR,
-  );
-}
 
 function buildSystemInstruction(systemInstruction?: string): Content | undefined {
   if (!systemInstruction) return undefined;
@@ -86,7 +37,13 @@ export function createGeminiLLMProvider(
 
       return { text };
     } catch (error: unknown) {
-      handleGeminiError(error, 'Generation');
+      handleGeminiProviderError(
+        error,
+        'Generation',
+        ErrMessages.aiRateLimitExceeded,
+        ErrMessages.aiGenerationFailed,
+        'Gemini LLM API',
+      );
     }
   }
 
@@ -116,7 +73,13 @@ export function createGeminiLLMProvider(
 
       return { text };
     } catch (error: unknown) {
-      handleGeminiError(error, 'Chat');
+      handleGeminiProviderError(
+        error,
+        'Chat',
+        ErrMessages.aiRateLimitExceeded,
+        ErrMessages.aiGenerationFailed,
+        'Gemini LLM API',
+      );
     }
   }
 
@@ -141,13 +104,25 @@ export function createGeminiLLMProvider(
             }
           }
         } catch (streamIterError: unknown) {
-          handleGeminiError(streamIterError, 'Streaming Chunk');
+          handleGeminiProviderError(
+            streamIterError,
+            'Streaming Chunk',
+            ErrMessages.aiRateLimitExceeded,
+            ErrMessages.aiGenerationFailed,
+            'Gemini LLM API',
+          );
         }
       }
 
       return makeGenerator();
     } catch (error: unknown) {
-      handleGeminiError(error, 'Streaming');
+      handleGeminiProviderError(
+        error,
+        'Streaming',
+        ErrMessages.aiRateLimitExceeded,
+        ErrMessages.aiGenerationFailed,
+        'Gemini LLM API',
+      );
     }
   }
 

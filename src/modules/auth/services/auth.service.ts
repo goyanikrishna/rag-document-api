@@ -15,7 +15,7 @@ import {
 
 function generateToken(userId: string, email: string): string {
   return jwt.sign({ sub: userId, email }, env.JWT_SECRET, {
-    expiresIn: env.JWT_EXPIRES_IN as any,
+    expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   });
 }
 

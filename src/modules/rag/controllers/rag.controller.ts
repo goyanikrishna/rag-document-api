@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-// common
 import { SuccessMessages } from '@/common/constants/app-messages';
-// modules
+import { streamSSEResponse } from '@/common/utils/sse-stream';
 import ragService from '@/modules/rag/services/rag.service';
 
 /**
@@ -12,59 +11,15 @@ async function queryDocument(req: Request, res: Response, next: NextFunction): P
   try {
     const { id } = req.params;
     const { question, stream } = req.body;
-
-    // req.user is guaranteed by authenticateUser middleware
     const userId = req.user!.id;
 
     if (stream === true) {
-      try {
-        const { stream: textStream, sources } = await ragService.queryDocumentStream(
-          id,
-          userId,
-          question,
-        );
-
-        res.setHeader('Content-Type', 'text/event-stream');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no');
-        res.flushHeaders();
-
-        // Handle client disconnect to avoid writing to a closed stream
-        let clientDisconnected = false;
-        req.on('close', () => {
-          clientDisconnected = true;
-        });
-
-        res.write(`event: metadata\ndata: ${JSON.stringify({ sources })}\n\n`);
-
-        for await (const chunk of textStream) {
-          if (clientDisconnected) break;
-          res.write(`event: content\ndata: ${JSON.stringify({ text: chunk })}\n\n`);
-        }
-
-        if (!clientDisconnected) {
-          res.write(`event: done\ndata: [DONE]\n\n`);
-        }
-      } catch (streamError: any) {
-        if (!res.headersSent) {
-          return next(streamError);
-        }
-        res.write(
-          `event: error\ndata: ${JSON.stringify({
-            message: streamError.message || 'An error occurred while processing your query.',
-            error_code: streamError.errorCode || 'TOO_MANY_REQUESTS',
-          })}\n\n`,
-        );
-      } finally {
-        if (res.headersSent) {
-          res.end();
-        }
-      }
+      await streamSSEResponse(req, res, next, () =>
+        ragService.queryDocumentStream(id, userId, question),
+      );
       return;
     }
 
-    // Non-streaming (default): return complete JSON response
     const response = await ragService.queryDocument(id, userId, question);
 
     res.status(200).json({
@@ -83,58 +38,16 @@ async function queryDocument(req: Request, res: Response, next: NextFunction): P
  */
 async function queryUserDocuments(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    // req.user is guaranteed by authenticateUser middleware
     const userId = req.user!.id;
     const { question, stream } = req.body;
 
     if (stream === true) {
-      try {
-        const { stream: textStream, sources } = await ragService.queryUserDocumentsStream(
-          userId,
-          question,
-        );
-
-        res.setHeader('Content-Type', 'text/event-stream');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no');
-        res.flushHeaders();
-
-        // Handle client disconnect to avoid writing to a closed stream
-        let clientDisconnected = false;
-        req.on('close', () => {
-          clientDisconnected = true;
-        });
-
-        res.write(`event: metadata\ndata: ${JSON.stringify({ sources })}\n\n`);
-
-        for await (const chunk of textStream) {
-          if (clientDisconnected) break;
-          res.write(`event: content\ndata: ${JSON.stringify({ text: chunk })}\n\n`);
-        }
-
-        if (!clientDisconnected) {
-          res.write(`event: done\ndata: [DONE]\n\n`);
-        }
-      } catch (streamError: any) {
-        if (!res.headersSent) {
-          return next(streamError);
-        }
-        res.write(
-          `event: error\ndata: ${JSON.stringify({
-            message: streamError.message || 'An error occurred while processing your query.',
-            error_code: streamError.errorCode || 'TOO_MANY_REQUESTS',
-          })}\n\n`,
-        );
-      } finally {
-        if (res.headersSent) {
-          res.end();
-        }
-      }
+      await streamSSEResponse(req, res, next, () =>
+        ragService.queryUserDocumentsStream(userId, question),
+      );
       return;
     }
 
-    // Non-streaming (default): return complete JSON response
     const response = await ragService.queryUserDocuments(userId, question);
 
     res.status(200).json({
@@ -150,7 +63,6 @@ async function queryUserDocuments(req: Request, res: Response, next: NextFunctio
 
 /**
  * Retrieves paginated Q&A query history for the authenticated user.
- * Supports filtering by optional query parameter document_id.
  */
 async function getQueryHistory(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {

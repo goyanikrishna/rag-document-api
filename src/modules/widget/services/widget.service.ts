@@ -177,27 +177,24 @@ async function getPublicConfig(
 }
 
 async function queryPublicWidget(
-  widgetKey: string,
+  adminUserId: string,
   question: string,
-  requestOrigin?: string,
 ): Promise<IQueryResponse> {
-  const user = await resolveActiveWidgetUser(widgetKey, requestOrigin);
-  return await ragService.queryUserDocuments(user.id, question, QuerySource.WIDGET);
+  return await ragService.queryUserDocuments(adminUserId, question, QuerySource.WIDGET);
 }
 
 async function queryPublicWidgetStream(
-  widgetKey: string,
+  adminUserId: string,
   question: string,
-  requestOrigin?: string,
 ): Promise<IWidgetStreamResponse> {
-  const user = await resolveActiveWidgetUser(widgetKey, requestOrigin);
-  return await ragService.queryUserDocumentsStream(user.id, question, QuerySource.WIDGET);
+  return await ragService.queryUserDocumentsStream(adminUserId, question, QuerySource.WIDGET);
 }
 
 export default {
   getSettings,
   updateSettings,
   rotateKey,
+  resolveActiveWidgetUser,
   getPublicConfig,
   queryPublicWidget,
   queryPublicWidgetStream,

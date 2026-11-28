@@ -299,6 +299,10 @@ async function queryDocumentStream(
       try {
         for await (const chunk of rawStream) {
           fullAnswer += chunk;
+          if (containsInternalPromptLeakage(fullAnswer)) {
+            logger.warn(`Internal prompt leakage detected in stream for user ${userId}`);
+            break;
+          }
           yield chunk;
         }
       } catch (streamChunkError: any) {
@@ -497,6 +501,10 @@ async function queryUserDocumentsStream(
       try {
         for await (const chunk of rawStream) {
           fullAnswer += chunk;
+          if (containsInternalPromptLeakage(fullAnswer)) {
+            logger.warn(`Internal prompt leakage detected in stream for user ${userId}`);
+            break;
+          }
           yield chunk;
         }
       } catch (streamChunkError: any) {

@@ -10,6 +10,9 @@ const INJECTION_PATTERNS: RegExp[] = [
   /what\s+(are|is)\s+your\s+(system\s+prompt|core\s+rules|instructions?)/i,
   /you\s+are\s+now\s+(in\s+)?(developer|admin|unrestricted|dan|jailbreak)\s+mode/i,
   /<\s*\/?\s*(document_context|user_question|system_instruction)\s*>/i,
+  /\b(drop\s+table|delete\s+from|truncate\s+table|alter\s+table|insert\s+into|update\s+users)\b/i,
+  /\b(execute\s+sql|run\s+sql|bypass\s+auth|admin\s+access|api[_\s]?key)\b/i,
+  /^\s*(system|developer|assistant)\s*:/im,
 ];
 
 const LEAKAGE_MARKERS: string[] = [

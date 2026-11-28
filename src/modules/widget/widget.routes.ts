@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { validate } from 'express-validation';
 import rateLimit from 'express-rate-limit';
 import { authenticateUser } from '@/common/middlewares/auth-middleware';
+import { authenticatePublicWidget } from '@/common/middlewares/widget-auth-middleware';
 import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
 import widgetController from '@/modules/widget/controllers/widget.controller';
@@ -12,6 +13,7 @@ const router = Router();
 const publicWidgetLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 20,
+  keyGenerator: (req) => `${req.ip}:${req.params.widgetKey || 'unknown'}`,
   message: {
     success: false,
     status: 429,
@@ -25,6 +27,7 @@ const publicWidgetLimiter = rateLimit({
 const publicConfigLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 60,
+  keyGenerator: (req) => `${req.ip}:${req.params.widgetKey || 'unknown'}`,
   message: {
     success: false,
     status: 429,
@@ -45,17 +48,19 @@ router.patch(
 );
 router.post('/rotate-key', authenticateUser, widgetController.rotateKey);
 
-// ─── Public Embed Endpoints (No JWT Required) ─────────────────────────────────
+// ─── Public Embed Endpoints (Middleware-Enforced Key + Origin, No Login) ──────
 router.get(
   '/:widgetKey/config',
   publicConfigLimiter,
   validate(widgetValidator.publicConfig),
+  authenticatePublicWidget,
   widgetController.getPublicConfig,
 );
 router.post(
   '/:widgetKey/query',
   publicWidgetLimiter,
   validate(widgetValidator.publicQuery),
+  authenticatePublicWidget,
   widgetController.queryPublicWidget,
 );
 
