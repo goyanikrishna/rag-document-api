@@ -14,8 +14,8 @@ async function queryDocument(req: Request, res: Response, next: NextFunction): P
     const userId = req.user!.id;
 
     if (stream === true) {
-      await streamSSEResponse(req, res, next, () =>
-        ragService.queryDocumentStream(id, userId, question),
+      await streamSSEResponse(req, res, next, (signal) =>
+        ragService.queryDocumentStream(id, userId, question, signal),
       );
       return;
     }
@@ -42,8 +42,8 @@ async function queryUserDocuments(req: Request, res: Response, next: NextFunctio
     const { question, stream } = req.body;
 
     if (stream === true) {
-      await streamSSEResponse(req, res, next, () =>
-        ragService.queryUserDocumentsStream(userId, question),
+      await streamSSEResponse(req, res, next, (signal) =>
+        ragService.queryUserDocumentsStream(userId, question, undefined, signal),
       );
       return;
     }

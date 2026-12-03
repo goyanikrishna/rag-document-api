@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { env } from '@/config/env';
 import { SuccessMessages } from '@/common/constants/app-messages';
+import { resolveBaseUrl } from '@/common/utils/request-url';
 import { AIProvider } from '@/common/enums/ai-config.enum';
 import aiConfigService from '../services/ai-config.service';
 import aiOAuthService from '../services/ai-oauth.service';
@@ -100,10 +101,7 @@ async function getOpenRouterAuthorizeUrl(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const protoHeader = req.headers['x-forwarded-proto'];
-    const protocol =
-      typeof protoHeader === 'string' ? protoHeader.split(',')[0].trim() : req.protocol;
-    const backendOrigin = `${protocol}://${req.get('host')}`;
+    const backendOrigin = resolveBaseUrl(req);
     const feOrigin = resolveFeOrigin();
 
     const authorizeUrl = aiOAuthService.createOpenRouterAuthorizeUrl(
@@ -115,7 +113,7 @@ async function getOpenRouterAuthorizeUrl(
     res.status(200).json({
       success: true,
       status: 200,
-      message: SuccessMessages.aiConfigRetrieved,
+      message: SuccessMessages.oauthAuthorizeUrlGenerated,
       data: { authorize_url: authorizeUrl },
     });
   } catch (error) {

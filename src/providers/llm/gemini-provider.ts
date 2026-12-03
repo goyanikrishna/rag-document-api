@@ -86,6 +86,7 @@ export function createGeminiLLMProvider(
   async function generateResponseStream(
     prompt: string,
     systemInstruction?: string,
+    signal?: AbortSignal,
   ): Promise<AsyncGenerator<string, void, unknown>> {
     try {
       const model = genAI.getGenerativeModel({
@@ -98,6 +99,7 @@ export function createGeminiLLMProvider(
       async function* makeGenerator() {
         try {
           for await (const chunk of resultStream.stream) {
+            if (signal?.aborted) break;
             const text = chunk.text();
             if (text) {
               yield text;
@@ -132,5 +134,3 @@ export function createGeminiLLMProvider(
     generateResponseStream,
   };
 }
-
-export default createGeminiLLMProvider(env.GEMINI_API_KEY || '', env.GEMINI_MODEL);

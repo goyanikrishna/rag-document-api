@@ -43,6 +43,13 @@ router.get(
   documentController.getDocumentFile,
 );
 
+// GET /api/documents/:id/content - Extract readable text content for viewing (e.g. DOCX/DOC/TXT)
+router.get(
+  '/:id/content',
+  validate(documentParams.documentIdParam),
+  documentController.getDocumentContent,
+);
+
 // DELETE /api/documents/:id - Delete a document (must belong to authenticated user)
 router.delete('/:id', validate(documentParams.documentIdParam), documentController.deleteDocument);
 

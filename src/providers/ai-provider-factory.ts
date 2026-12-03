@@ -1,3 +1,4 @@
+import { env } from '@/config/env';
 import { AIEmbeddingProvider, AIProvider } from '@/common/enums/ai-config.enum';
 import { ILLMProvider } from './llm/llm-provider.interface';
 import { IEmbeddingProvider } from './embedding/embedding-provider.interface';
@@ -16,8 +17,8 @@ export interface IProviderCapabilities {
 const PROVIDER_CAPABILITIES: Record<AIProvider, IProviderCapabilities> = {
   [AIProvider.GEMINI]: {
     supports_embeddings: true,
-    default_llm_model: 'gemini-2.5-flash',
-    default_embedding_model: 'gemini-embedding-001',
+    default_llm_model: env.GEMINI_MODEL,
+    default_embedding_model: env.GEMINI_EMBEDDING_MODEL,
   },
   [AIProvider.OPENAI]: {
     supports_embeddings: true,
@@ -50,21 +51,21 @@ export function createLLMProvider(
   switch (provider) {
     case AIProvider.OPENAI:
       return createOpenAICompatibleLLMProvider({
-        baseUrl: 'https://api.openai.com/v1',
+        baseUrl: env.OPENAI_API_BASE_URL,
         apiKey,
         model,
         providerLabel: 'OpenAI',
       });
     case AIProvider.GROQ:
       return createOpenAICompatibleLLMProvider({
-        baseUrl: 'https://api.groq.com/openai/v1',
+        baseUrl: env.GROQ_API_BASE_URL,
         apiKey,
         model,
         providerLabel: 'Groq',
       });
     case AIProvider.OPENROUTER:
       return createOpenAICompatibleLLMProvider({
-        baseUrl: 'https://openrouter.ai/api/v1',
+        baseUrl: env.OPENROUTER_API_BASE_URL,
         apiKey,
         model,
         providerLabel: 'OpenRouter',

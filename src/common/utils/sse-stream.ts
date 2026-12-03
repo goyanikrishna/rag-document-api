@@ -9,27 +9,38 @@ export interface ISSEStreamResult<TSource> {
 
 /**
  * Shared Server-Sent Events (SSE) streaming helper for RAG & Widget controllers.
- * Handles headers, client disconnect, chunk emission, and safe error framing.
+ * Handles headers, immediate client disconnect via AbortSignal, chunk emission, and safe error framing.
  */
 export async function streamSSEResponse<TSource>(
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction,
-  streamFactory: () => Promise<ISSEStreamResult<TSource>>,
+  streamFactory: (signal: AbortSignal) => Promise<ISSEStreamResult<TSource>>,
 ): Promise<void> {
+  let clientDisconnected = false;
+  const abortController = new AbortController();
+
+  const onClientClose = () => {
+    if (!res.writableEnded) {
+      clientDisconnected = true;
+      abortController.abort();
+    }
+  };
+  res.on('close', onClientClose);
+
   try {
-    const { stream: textStream, sources } = await streamFactory();
+    const { stream: textStream, sources } = await streamFactory(abortController.signal);
+
+    if (clientDisconnected) {
+      await textStream.return?.(undefined);
+      return;
+    }
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders();
-
-    let clientDisconnected = false;
-    req.on('close', () => {
-      clientDisconnected = true;
-    });
 
     res.write(`event: metadata\ndata: ${JSON.stringify({ sources })}\n\n`);
 
@@ -45,6 +56,9 @@ export async function streamSSEResponse<TSource>(
       res.write(`event: done\ndata: [DONE]\n\n`);
     }
   } catch (streamError: unknown) {
+    if (clientDisconnected || abortController.signal.aborted) {
+      return;
+    }
     if (!res.headersSent) {
       return next(streamError);
     }
@@ -56,7 +70,8 @@ export async function streamSSEResponse<TSource>(
       })}\n\n`,
     );
   } finally {
-    if (res.headersSent) {
+    res.off('close', onClientClose);
+    if (res.headersSent && !res.writableEnded) {
       res.end();
     }
   }

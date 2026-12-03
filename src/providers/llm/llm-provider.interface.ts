@@ -13,5 +13,6 @@ export interface ILLMProvider {
   generateResponseStream(
     prompt: string,
     systemInstruction?: string,
+    signal?: AbortSignal,
   ): Promise<AsyncGenerator<string, void, unknown>>;
 }

@@ -73,7 +73,8 @@ export function getWidgetScript(): string {
   var shadow = host.attachShadow({ mode: 'open' });
 
   function renderShell() {
-    var color = state.config.primary_color || '#2563eb';
+    var rawColor = String(state.config.primary_color || '').trim();
+    var color = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawColor) ? rawColor : '#2563eb';
     shadow.innerHTML = [
       '<style>',
       '  * { box-sizing: border-box; margin: 0; padding: 0; }',
@@ -178,21 +179,6 @@ export function getWidgetScript(): string {
         div.textContent = msg.content;
       } else {
         div.innerHTML = msg.content ? formatMarkdown(msg.content) : '<span class="di-typing">Thinking...</span>';
-        if (msg.sources && msg.sources.length > 0) {
-          var seen = {};
-          var labels = [];
-          msg.sources.forEach(function (s) {
-            var label = s.document_name + (s.page_number ? ' (p.' + s.page_number + ')' : '');
-            if (!seen[label]) {
-              seen[label] = true;
-              labels.push(escapeHtml(label));
-            }
-          });
-          var srcDiv = document.createElement('div');
-          srcDiv.className = 'di-sources';
-          srcDiv.innerHTML = 'Sources: ' + labels.join(', ');
-          div.appendChild(srcDiv);
-        }
       }
       list.appendChild(div);
     });

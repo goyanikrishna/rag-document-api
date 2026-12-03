@@ -172,10 +172,28 @@ async function getDocumentFile(req: Request, res: Response, next: NextFunction):
   }
 }
 
+async function getDocumentContent(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { id } = req.params;
+    const userId = req.user!.id;
+    const data = await documentService.getDocumentTextContent(id, userId);
+
+    res.status(200).json({
+      success: true,
+      status: 200,
+      message: SuccessMessages.documentRetrieved,
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export default {
   uploadDocument,
   getDocuments,
   getDocument,
   getDocumentFile,
+  getDocumentContent,
   deleteDocument,
 };

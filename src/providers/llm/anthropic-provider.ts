@@ -1,4 +1,5 @@
 import httpStatus from 'http-status';
+import { env } from '@/config/env';
 import { logger } from '@/config/logger';
 import APIError from '@/common/errors/api-error';
 import { ErrorCodes } from '@/common/constants/error-codes';
@@ -56,15 +57,25 @@ function throwClassifiedAnthropicError(status: number, rawBody: string): never {
  * Anthropic Claude Messages API adapter implementing ILLMProvider.
  */
 export function createAnthropicLLMProvider(apiKey: string, model: string): ILLMProvider {
-  const endpoint = 'https://api.anthropic.com/v1/messages';
+  const endpoint = `${env.ANTHROPIC_API_BASE_URL}/messages`;
 
   async function callAnthropic(
     messages: Array<{ role: 'user' | 'assistant'; content: string }>,
     stream: boolean,
     systemInstruction?: string,
+    externalSignal?: AbortSignal,
   ): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
+    const onExternalAbort = () => controller.abort();
+
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
 
     try {
       const res = await fetch(endpoint, {
@@ -92,6 +103,9 @@ export function createAnthropicLLMProvider(apiKey: string, model: string): ILLMP
       return res;
     } finally {
       clearTimeout(timer);
+      if (!stream) {
+        externalSignal?.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
 
@@ -138,8 +152,14 @@ export function createAnthropicLLMProvider(apiKey: string, model: string): ILLMP
   async function generateResponseStream(
     prompt: string,
     systemInstruction?: string,
+    signal?: AbortSignal,
   ): Promise<AsyncGenerator<string, void, unknown>> {
-    const res = await callAnthropic([{ role: 'user', content: prompt }], true, systemInstruction);
+    const res = await callAnthropic(
+      [{ role: 'user', content: prompt }],
+      true,
+      systemInstruction,
+      signal,
+    );
     if (!res.body) {
       const fallback = await generateResponse(prompt, systemInstruction);
       async function* singleChunk() {

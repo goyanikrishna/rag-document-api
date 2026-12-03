@@ -13,7 +13,7 @@ const router = Router();
 const publicWidgetLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 20,
-  keyGenerator: (req) => `${req.ip}:${req.params.widgetKey || 'unknown'}`,
+  keyGenerator: (req) => req.ip || 'unknown',
   message: {
     success: false,
     status: 429,
@@ -27,7 +27,7 @@ const publicWidgetLimiter = rateLimit({
 const publicConfigLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 60,
-  keyGenerator: (req) => `${req.ip}:${req.params.widgetKey || 'unknown'}`,
+  keyGenerator: (req) => req.ip || 'unknown',
   message: {
     success: false,
     status: 429,
@@ -51,15 +51,15 @@ router.post('/rotate-key', authenticateUser, widgetController.rotateKey);
 // ─── Public Embed Endpoints (Middleware-Enforced Key + Origin, No Login) ──────
 router.get(
   '/:widgetKey/config',
-  publicConfigLimiter,
   validate(widgetValidator.publicConfig),
+  publicConfigLimiter,
   authenticatePublicWidget,
   widgetController.getPublicConfig,
 );
 router.post(
   '/:widgetKey/query',
-  publicWidgetLimiter,
   validate(widgetValidator.publicQuery),
+  publicWidgetLimiter,
   authenticatePublicWidget,
   widgetController.queryPublicWidget,
 );

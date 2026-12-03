@@ -6,25 +6,36 @@ import Joi from 'joi';
 dotenv.config();
 
 const envSchema = Joi.object({
-  NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
-  PORT: Joi.number().integer().default(8001),
+  NODE_ENV: Joi.string().valid('development', 'production', 'test').required(),
+  PORT: Joi.number().integer().required(),
   DATABASE_URL: Joi.string().uri().required(),
-  GEMINI_API_KEY: Joi.string().allow('').optional(),
-  GEMINI_MODEL: Joi.string().default('gemini-2.5-flash'),
-  GEMINI_EMBEDDING_MODEL: Joi.string().default('gemini-embedding-001'),
-  UPLOAD_PATH: Joi.string().default('uploads'),
-  MAX_UPLOAD_SIZE: Joi.number().integer().default(20971520), // 20MB in bytes
-  CHUNK_SIZE: Joi.number().integer().default(1000),
-  CHUNK_OVERLAP: Joi.number().integer().default(200),
-  TOP_K_RESULTS: Joi.number().integer().default(5),
-  MIN_SIMILARITY_THRESHOLD: Joi.number().min(0).max(1).default(0.55),
+  GEMINI_API_KEY: Joi.string().when('ALLOW_PLATFORM_FALLBACK', {
+    is: true,
+    then: Joi.string().min(1).required(),
+    otherwise: Joi.string().allow('').optional(),
+  }),
+  GEMINI_MODEL: Joi.string().required(),
+  GEMINI_EMBEDDING_MODEL: Joi.string().required(),
+  UPLOAD_PATH: Joi.string().required(),
+  MAX_UPLOAD_SIZE: Joi.number().integer().required(), // bytes
+  CHUNK_SIZE: Joi.number().integer().required(),
+  CHUNK_OVERLAP: Joi.number().integer().required(),
+  TOP_K_RESULTS: Joi.number().integer().required(),
+  MIN_SIMILARITY_THRESHOLD: Joi.number().min(0).max(1).required(),
   // JWT_SECRET is required — no default is allowed to prevent insecure deployments.
   JWT_SECRET: Joi.string().min(32).required(),
-  JWT_EXPIRES_IN: Joi.string().default('7d'),
-  CORS_ORIGINS: Joi.string().default('http://localhost:3000,http://127.0.0.1:3000'),
-  FRONTEND_APP_URL: Joi.string().uri().default('http://localhost:3000'),
+  JWT_EXPIRES_IN: Joi.string().required(),
+  CORS_ORIGINS: Joi.string().required(),
+  FRONTEND_APP_URL: Joi.string().uri().required(),
   AI_KEY_ENCRYPTION_SECRET: Joi.string().min(32).required(),
-  ALLOW_PLATFORM_FALLBACK: Joi.boolean().default(false),
+  WIDGET_KEY_ENCRYPTION_SECRET: Joi.string().min(32).required(),
+  ALLOW_PLATFORM_FALLBACK: Joi.boolean().required(),
+  GEMINI_API_BASE_URL: Joi.string().uri().required(),
+  OPENAI_API_BASE_URL: Joi.string().uri().required(),
+  ANTHROPIC_API_BASE_URL: Joi.string().uri().required(),
+  GROQ_API_BASE_URL: Joi.string().uri().required(),
+  OPENROUTER_API_BASE_URL: Joi.string().uri().required(),
+  OPENROUTER_AUTH_URL: Joi.string().uri().required(),
 }).unknown(true);
 
 const { error, value: envVars } = envSchema.validate(process.env, { abortEarly: false });
@@ -53,7 +64,14 @@ export const env = {
   CORS_ORIGINS: envVars.CORS_ORIGINS as string,
   FRONTEND_APP_URL: envVars.FRONTEND_APP_URL as string,
   AI_KEY_ENCRYPTION_SECRET: envVars.AI_KEY_ENCRYPTION_SECRET as string,
+  WIDGET_KEY_ENCRYPTION_SECRET: envVars.WIDGET_KEY_ENCRYPTION_SECRET as string,
   ALLOW_PLATFORM_FALLBACK: Boolean(envVars.ALLOW_PLATFORM_FALLBACK),
+  GEMINI_API_BASE_URL: String(envVars.GEMINI_API_BASE_URL).replace(/\/+$/, ''),
+  OPENAI_API_BASE_URL: String(envVars.OPENAI_API_BASE_URL).replace(/\/+$/, ''),
+  ANTHROPIC_API_BASE_URL: String(envVars.ANTHROPIC_API_BASE_URL).replace(/\/+$/, ''),
+  GROQ_API_BASE_URL: String(envVars.GROQ_API_BASE_URL).replace(/\/+$/, ''),
+  OPENROUTER_API_BASE_URL: String(envVars.OPENROUTER_API_BASE_URL).replace(/\/+$/, ''),
+  OPENROUTER_AUTH_URL: String(envVars.OPENROUTER_AUTH_URL).replace(/\/+$/, ''),
 };
 
 // Resolve upload path to an absolute path

@@ -1,39 +1,13 @@
 import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import { SuccessMessages } from '@/common/constants/app-messages';
+import { resolveBaseUrl } from '@/common/utils/request-url';
 import { streamSSEResponse } from '@/common/utils/sse-stream';
 import widgetService from '@/modules/widget/services/widget.service';
 import { getWidgetScript } from '@/modules/widget/script/widget-script';
-import { IQueryResponse } from '@/modules/rag/interfaces/rag.interface';
-import { IPublicWidgetSource } from '@/modules/widget/interfaces/widget.interface';
 
 const CACHED_WIDGET_SCRIPT = getWidgetScript();
 const CACHED_WIDGET_ETAG = `"${crypto.createHash('sha256').update(CACHED_WIDGET_SCRIPT).digest('hex').slice(0, 16)}"`;
-
-function sanitizePublicSources(sources: IQueryResponse['sources']): IPublicWidgetSource[] {
-  const seen = new Set<string>();
-  const sanitized: IPublicWidgetSource[] = [];
-  for (const s of sources || []) {
-    const docName = s.document_name || 'Document';
-    const key = `${docName}:${s.page_number ?? ''}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      sanitized.push({
-        document_name: docName,
-        page_number: s.page_number ?? null,
-      });
-    }
-  }
-  return sanitized;
-}
-
-function resolveBaseUrl(req: Request): string {
-  const forwardedProto = req.headers['x-forwarded-proto'];
-  const protocol =
-    typeof forwardedProto === 'string' ? forwardedProto.split(',')[0].trim() : req.protocol;
-  const host = req.get('host');
-  return `${protocol}://${host}`;
-}
 
 async function getSettings(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -111,11 +85,11 @@ async function queryPublicWidget(req: Request, res: Response, next: NextFunction
     const { question, stream } = req.body;
 
     if (stream === true) {
-      await streamSSEResponse(req, res, next, async () => {
-        const result = await widgetService.queryPublicWidgetStream(adminUserId, question);
+      await streamSSEResponse(req, res, next, async (signal) => {
+        const result = await widgetService.queryPublicWidgetStream(adminUserId, question, signal);
         return {
           stream: result.stream,
-          sources: sanitizePublicSources(result.sources),
+          sources: [],
         };
       });
       return;
@@ -129,7 +103,6 @@ async function queryPublicWidget(req: Request, res: Response, next: NextFunction
       message: SuccessMessages.queryProcessed,
       data: {
         answer: response.answer,
-        sources: sanitizePublicSources(response.sources),
       },
     });
   } catch (error) {

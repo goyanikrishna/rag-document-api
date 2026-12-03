@@ -1,5 +1,7 @@
 import { UserAIConfig } from '@prisma/client';
+import { env } from '@/config/env';
 import { prisma } from '@/database/client';
+import { getProviderCapabilities } from '@/providers/ai-provider-factory';
 import {
   AIAuthType,
   AIEmbeddingProvider,
@@ -23,16 +25,19 @@ async function upsertByUserId(
   userId: string,
   data: IUpsertUserAIConfigRepoInput,
 ): Promise<UserAIConfig> {
+  const defaultProvider = (data.provider as AIProvider) ?? AIProvider.GEMINI;
+  const defaultCaps = getProviderCapabilities(defaultProvider);
+
   return await prisma.userAIConfig.upsert({
     where: { userId },
     create: {
       userId,
-      provider: data.provider ?? AIProvider.GEMINI,
+      provider: defaultProvider,
       authType: data.authType ?? AIAuthType.BYOK,
-      llmModel: data.llmModel ?? 'gemini-2.5-flash',
+      llmModel: data.llmModel ?? defaultCaps.default_llm_model,
       fallbackLlmModel: data.fallbackLlmModel ?? null,
       embeddingProvider: data.embeddingProvider ?? AIEmbeddingProvider.GEMINI,
-      embeddingModel: data.embeddingModel ?? 'gemini-embedding-001',
+      embeddingModel: data.embeddingModel ?? env.GEMINI_EMBEDDING_MODEL,
       encryptedApiKey: data.encryptedApiKey ?? null,
       keyLast4: data.keyLast4 ?? null,
       encryptedEmbeddingKey: data.encryptedEmbeddingKey ?? null,

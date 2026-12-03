@@ -20,7 +20,8 @@ function generateToken(userId: string, email: string): string {
 }
 
 async function register(input: IRegisterInput): Promise<IAuthResponse> {
-  const existingUser = await userRepository.findByEmail(input.email);
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const existingUser = await userRepository.findByEmail(normalizedEmail);
   if (existingUser) {
     throw new APIError(
       ErrMessages.emailAlreadyExists,
@@ -34,8 +35,8 @@ async function register(input: IRegisterInput): Promise<IAuthResponse> {
   const passwordHash = await bcrypt.hash(input.password, saltRounds);
 
   const user = await userRepository.create({
-    name: input.name,
-    email: input.email,
+    name: input.name.trim(),
+    email: normalizedEmail,
     passwordHash,
   });
 
@@ -53,7 +54,8 @@ async function register(input: IRegisterInput): Promise<IAuthResponse> {
 }
 
 async function login(input: ILoginInput): Promise<IAuthResponse> {
-  const user = await userRepository.findByEmail(input.email);
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const user = await userRepository.findByEmail(normalizedEmail);
   if (!user) {
     throw new APIError(
       ErrMessages.invalidCredentials,

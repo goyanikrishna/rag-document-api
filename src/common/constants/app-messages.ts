@@ -1,6 +1,9 @@
 export const ErrMessages = {
   // ─── Authentication ───────────────────────────────────────────────────────
   invalidCredentials: 'Invalid email or password.',
+  invalidEmail: 'Please provide a valid email address.',
+  weakPassword:
+    'Password must be 8–128 characters and include uppercase, lowercase, number, and special character.',
   emailAlreadyExists: 'An account with this email address already exists.',
   userNotFound: 'User not found.',
 
@@ -42,6 +45,7 @@ export const ErrMessages = {
   aiQuotaExceeded: 'Your AI API key quota or billing limit has been exceeded.',
   aiRateLimitExceeded: 'AI quota or rate limit exceeded. Please wait a few moments and try again.',
   aiGenerationFailed: 'AI generation failed. Please try again later.',
+  invalidOAuthState: 'Invalid or expired OAuth state.',
   embeddingRateLimitExceeded:
     'AI rate limit or free quota exceeded for embeddings. Please wait a few moments and try again.',
   embeddingGenerationFailed: 'Embedding generation failed. Please try again later.',
@@ -50,6 +54,8 @@ export const ErrMessages = {
   // ─── Widget (Validation & Rate Limits) ───────────────────────────────────
   invalidWidgetKeyFormat: 'Invalid widget key format.',
   invalidPrimaryColor: 'primary_color must be a valid hex color (e.g. #2563eb).',
+  invalidAllowedOrigin:
+    'Each allowed origin must be "*" or a valid http(s) origin (e.g. https://myapp.com).',
   tooManyWidgetRequests: 'Too many chat requests. Please try again in a minute.',
   tooManyWidgetConfigRequests: 'Too many configuration requests. Please try again in a minute.',
   streamProcessingError: 'An error occurred while processing your query.',
@@ -84,4 +90,5 @@ export const SuccessMessages = {
   aiModelsRetrieved: 'Available AI models retrieved successfully.',
   documentsReindexed: 'Documents re-indexed successfully.',
   aiUsageRetrieved: 'AI usage summary retrieved successfully.',
+  oauthAuthorizeUrlGenerated: 'OAuth authorization URL generated successfully.',
 };

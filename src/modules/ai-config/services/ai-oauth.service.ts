@@ -16,6 +16,7 @@ import {
 import { encryptApiKey, redactSecrets } from '@/common/utils/ai-key-crypto';
 import { TTLCache } from '@/common/utils/ttl-cache';
 import auditLogRepository from '@/common/repositories/audit-log.repository';
+import { getProviderCapabilities } from '@/providers/ai-provider-factory';
 import aiConfigRepository from '../repositories/ai-config.repository';
 import aiConfigService from './ai-config.service';
 
@@ -41,7 +42,7 @@ function createOpenRouterAuthorizeUrl(
 
   const callbackUrl = `${backendOrigin.replace(/\/+$/, '')}/api/ai-config/oauth/openrouter/callback?state=${encodeURIComponent(state)}`;
   return (
-    `https://openrouter.ai/auth` +
+    `${env.OPENROUTER_AUTH_URL}` +
     `?callback_url=${encodeURIComponent(callbackUrl)}` +
     `&code_challenge=${encodeURIComponent(codeChallenge)}` +
     `&code_challenge_method=S256`
@@ -56,7 +57,7 @@ async function handleOpenRouterCallback(
   const session = pkceSessionCache.get(state);
   if (!session) {
     throw new APIError(
-      'Invalid or expired OAuth state.',
+      ErrMessages.invalidOAuthState,
       httpStatus.BAD_REQUEST as number,
       true,
       ErrorCodes.VALIDATION_ERROR,
@@ -68,7 +69,7 @@ async function handleOpenRouterCallback(
   const timer = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const res = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+    const res = await fetch(`${env.OPENROUTER_API_BASE_URL}/auth/keys`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -92,11 +93,16 @@ async function handleOpenRouterCallback(
 
     const { encrypted, last4 } = encryptApiKey(json.key);
     const existing = await aiConfigRepository.findByUserId(session.userId);
+    const llmModel =
+      existing?.provider === AIProvider.OPENROUTER && existing.llmModel
+        ? existing.llmModel
+        : getProviderCapabilities(AIProvider.OPENROUTER).default_llm_model;
 
     const updated = await aiConfigRepository.upsertByUserId(session.userId, {
       provider: AIProvider.OPENROUTER,
       authType: AIAuthType.OAUTH,
-      llmModel: 'openai/gpt-4o-mini',
+      llmModel,
+      fallbackLlmModel: existing?.fallbackLlmModel ?? null,
       embeddingProvider:
         (existing?.embeddingProvider as AIEmbeddingProvider) ?? AIEmbeddingProvider.GEMINI,
       embeddingModel: existing?.embeddingModel ?? env.GEMINI_EMBEDDING_MODEL,

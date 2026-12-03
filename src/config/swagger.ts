@@ -2,6 +2,7 @@ import { Express, Request, Response } from 'express';
 import swaggerJsdoc from 'swagger-jsdoc';
 import swaggerUi from 'swagger-ui-express';
 import { env } from '@/config/env';
+import { DocumentStatus } from '@/common/enums/document-status.enum';
 
 const options: swaggerJsdoc.Options = {
   definition: {
@@ -115,8 +116,8 @@ const options: swaggerJsdoc.Options = {
             size: { type: 'integer', example: 1048576 },
             status: {
               type: 'string',
-              enum: ['PENDING', 'PROCESSING', 'READY', 'FAILED'],
-              example: 'READY',
+              enum: Object.values(DocumentStatus),
+              example: DocumentStatus.READY,
             },
             processed_at: {
               type: 'string',

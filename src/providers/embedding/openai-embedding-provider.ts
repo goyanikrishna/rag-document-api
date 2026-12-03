@@ -1,4 +1,5 @@
 import httpStatus from 'http-status';
+import { env } from '@/config/env';
 import { logger } from '@/config/logger';
 import APIError from '@/common/errors/api-error';
 import { ErrorCodes } from '@/common/constants/error-codes';
@@ -19,7 +20,7 @@ export function createOpenAIEmbeddingProvider(
   apiKey: string,
   model: string = 'text-embedding-3-small',
 ): IEmbeddingProvider {
-  const endpoint = 'https://api.openai.com/v1/embeddings';
+  const endpoint = `${env.OPENAI_API_BASE_URL}/embeddings`;
 
   async function requestEmbeddings(input: string | string[]): Promise<number[][]> {
     const controller = new AbortController();

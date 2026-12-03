@@ -3,6 +3,8 @@ import httpStatus from 'http-status';
 import { logger } from '@/config/logger';
 import { prisma } from '@/database/client';
 import APIError from '@/common/errors/api-error';
+import { ErrMessages } from '@/common/constants/app-messages';
+import { ErrorCodes } from '@/common/constants/error-codes';
 import { generateEncryptedWidgetKey } from '@/common/utils/widget-key';
 import { ICreateUserInput } from '@/modules/auth/interfaces/auth.interface';
 
@@ -51,6 +53,14 @@ async function create(data: ICreateUserInput): Promise<User> {
       data: { widgetKey },
     });
   } catch (error: any) {
+    if (error?.code === 'P2002') {
+      throw new APIError(
+        ErrMessages.emailAlreadyExists,
+        httpStatus.CONFLICT as number,
+        true,
+        ErrorCodes.EMAIL_ALREADY_EXISTS,
+      );
+    }
     logger.error(`Database Error creating user: ${error.message}`);
     throw new APIError(
       `Failed to create user: ${error.message}`,

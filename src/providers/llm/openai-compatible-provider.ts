@@ -88,9 +88,19 @@ export function createOpenAICompatibleLLMProvider(options: IOpenAICompatibleOpti
     stream: boolean,
     systemInstruction?: string,
     mergeSystem = false,
+    externalSignal?: AbortSignal,
   ): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
+    const onExternalAbort = () => controller.abort();
+
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
 
     try {
       const res = await fetch(endpoint, {
@@ -116,7 +126,7 @@ export function createOpenAICompatibleLLMProvider(options: IOpenAICompatibleOpti
           systemInstruction &&
           bodyText.toLowerCase().includes('system')
         ) {
-          return await callChatCompletion(messages, stream, systemInstruction, true);
+          return await callChatCompletion(messages, stream, systemInstruction, true, externalSignal);
         }
         throwClassifiedOpenAIError(res.status, bodyText, options.providerLabel);
       }
@@ -124,6 +134,9 @@ export function createOpenAICompatibleLLMProvider(options: IOpenAICompatibleOpti
       return res;
     } finally {
       clearTimeout(timer);
+      if (!stream) {
+        externalSignal?.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
 
@@ -174,12 +187,15 @@ export function createOpenAICompatibleLLMProvider(options: IOpenAICompatibleOpti
   async function generateResponseStream(
     prompt: string,
     systemInstruction?: string,
+    signal?: AbortSignal,
   ): Promise<AsyncGenerator<string, void, unknown>> {
     try {
       const res = await callChatCompletion(
         [{ role: 'user', content: prompt }],
         true,
         systemInstruction,
+        false,
+        signal,
       );
 
       if (!res.body) {

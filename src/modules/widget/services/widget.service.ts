@@ -10,7 +10,6 @@ import userRepository from '@/modules/auth/repositories/user.repository';
 import ragService from '@/modules/rag/services/rag.service';
 import { IQueryResponse } from '@/modules/rag/interfaces/rag.interface';
 import {
-  IPublicWidgetConfigResponse,
   IUpdateWidgetSettingsInput,
   IWidgetSettingsResponse,
   IWidgetStreamResponse,
@@ -163,19 +162,6 @@ async function rotateKey(userId: string, baseUrl: string): Promise<IWidgetSettin
   return formatSettingsResponse(updated, baseUrl);
 }
 
-async function getPublicConfig(
-  widgetKey: string,
-  requestOrigin?: string,
-): Promise<IPublicWidgetConfigResponse> {
-  const user = await resolveActiveWidgetUser(widgetKey, requestOrigin);
-  return {
-    widget_enabled: user.widgetEnabled,
-    widget_title: user.widgetTitle,
-    welcome_message: user.welcomeMessage,
-    primary_color: user.primaryColor,
-  };
-}
-
 async function queryPublicWidget(adminUserId: string, question: string): Promise<IQueryResponse> {
   return await ragService.queryUserDocuments(adminUserId, question, QuerySource.WIDGET);
 }
@@ -183,8 +169,14 @@ async function queryPublicWidget(adminUserId: string, question: string): Promise
 async function queryPublicWidgetStream(
   adminUserId: string,
   question: string,
+  signal?: AbortSignal,
 ): Promise<IWidgetStreamResponse> {
-  return await ragService.queryUserDocumentsStream(adminUserId, question, QuerySource.WIDGET);
+  return await ragService.queryUserDocumentsStream(
+    adminUserId,
+    question,
+    QuerySource.WIDGET,
+    signal,
+  );
 }
 
 export default {
@@ -192,7 +184,6 @@ export default {
   updateSettings,
   rotateKey,
   resolveActiveWidgetUser,
-  getPublicConfig,
   queryPublicWidget,
   queryPublicWidgetStream,
 };

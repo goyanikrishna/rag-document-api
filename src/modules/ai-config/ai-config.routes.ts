@@ -23,7 +23,7 @@ const aiConfigWriteLimiter = rateLimit({
 });
 
 // Public browser callback from OpenRouter OAuth PKCE (validated via one-time state)
-router.get('/oauth/openrouter/callback', aiConfigController.openRouterCallback);
+router.get('/oauth/openrouter/callback', aiConfigWriteLimiter, aiConfigController.openRouterCallback);
 
 // All other AI config endpoints require JWT authentication
 router.use(authenticateUser);
@@ -31,7 +31,11 @@ router.use(authenticateUser);
 router.get('/', aiConfigController.getConfig);
 router.get('/models', validate(aiConfigValidator.getModels), aiConfigController.getModels);
 router.get('/usage', aiConfigController.getUsageSummary);
-router.get('/oauth/openrouter/authorize', aiConfigController.getOpenRouterAuthorizeUrl);
+router.get(
+  '/oauth/openrouter/authorize',
+  aiConfigWriteLimiter,
+  aiConfigController.getOpenRouterAuthorizeUrl,
+);
 router.put(
   '/',
   aiConfigWriteLimiter,

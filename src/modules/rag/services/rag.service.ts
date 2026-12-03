@@ -8,6 +8,7 @@ import { ErrMessages } from '@/common/constants/app-messages';
 import { ErrorCodes } from '@/common/constants/error-codes';
 import {
   AIEmbeddingProvider,
+  AIKeyStatus,
   AIOperationType,
   AIProvider,
   QuerySource,
@@ -60,6 +61,61 @@ async function getCachedQueryEmbedding(
   return embedding;
 }
 
+function canFallbackToBackupModel(err: unknown, fallbackLlmModel: string | null): boolean {
+  const apiErr = err as { errorCode?: string; status?: number };
+  return (
+    Boolean(fallbackLlmModel) &&
+    (apiErr?.errorCode === ErrorCodes.MODEL_UNAVAILABLE || apiErr?.status === 502)
+  );
+}
+
+function mapSources(matches: ISimilarChunkResult[]) {
+  return matches.map((match) => ({
+    document_id: match.document_id,
+    document_name: match.document_name,
+    page_number: match.page_number,
+    content: match.content,
+    similarity: match.similarity,
+  }));
+}
+
+async function saveRateLimitHistoryIfApplicable(
+  error: unknown,
+  params: { userId: string; documentId: string | null; question: string; source?: QuerySource },
+): Promise<void> {
+  const err = error as { status?: number; errorCode?: string; message?: string };
+  if (err?.errorCode === ErrorCodes.INVALID_AI_KEY) {
+    await aiConfigService.markKeyStatus(params.userId, AIKeyStatus.INVALID).catch(() => {});
+  } else if (
+    err?.errorCode === ErrorCodes.TOO_MANY_REQUESTS ||
+    err?.errorCode === ErrorCodes.AI_KEY_QUOTA_EXCEEDED
+  ) {
+    await aiConfigService
+      .markKeyStatus(params.userId, AIKeyStatus.QUOTA_EXCEEDED)
+      .catch(() => {});
+  }
+
+  const isRateLimited =
+    err?.status === 429 ||
+    err?.errorCode === ErrorCodes.TOO_MANY_REQUESTS ||
+    err?.message?.includes('429') ||
+    err?.message?.includes('quota') ||
+    err?.message?.includes('rate limit');
+
+  if (!isRateLimited) return;
+
+  const rateLimitAnswer = err?.message || ErrMessages.aiRateLimitExceeded;
+  await queryHistoryRepository
+    .create({
+      userId: params.userId,
+      documentId: params.documentId,
+      question: params.question,
+      answer: rateLimitAnswer,
+      ...(params.source ? { source: params.source } : {}),
+    })
+    .catch(() => {});
+}
+
 async function generateWithFallback(
   creds: {
     llmProvider: AIProvider;
@@ -86,11 +142,7 @@ async function generateWithFallback(
     });
     return result;
   } catch (err: unknown) {
-    const apiErr = err as { errorCode?: string; status?: number };
-    const canFallback =
-      Boolean(creds.fallbackLlmModel) &&
-      (apiErr?.errorCode === ErrorCodes.MODEL_UNAVAILABLE || apiErr?.status === 502);
-    if (!canFallback) throw err;
+    if (!canFallbackToBackupModel(err, creds.fallbackLlmModel)) throw err;
 
     const fbStart = Date.now();
     const fallback = createLLMProvider(creds.llmProvider, creds.llmApiKey, creds.fallbackLlmModel!);
@@ -118,11 +170,12 @@ async function generateStreamWithFallback(
   source: QuerySource,
   prompt: string,
   systemInstruction: string,
+  signal?: AbortSignal,
 ) {
   const start = Date.now();
   const primary = createLLMProvider(creds.llmProvider, creds.llmApiKey, creds.llmModel);
   try {
-    const stream = await primary.generateResponseStream(prompt, systemInstruction);
+    const stream = await primary.generateResponseStream(prompt, systemInstruction, signal);
     void aiConfigService.recordUsage({
       userId,
       source,
@@ -133,15 +186,11 @@ async function generateStreamWithFallback(
     });
     return stream;
   } catch (err: unknown) {
-    const apiErr = err as { errorCode?: string; status?: number };
-    const canFallback =
-      Boolean(creds.fallbackLlmModel) &&
-      (apiErr?.errorCode === ErrorCodes.MODEL_UNAVAILABLE || apiErr?.status === 502);
-    if (!canFallback) throw err;
+    if (!canFallbackToBackupModel(err, creds.fallbackLlmModel)) throw err;
 
     const fbStart = Date.now();
     const fallback = createLLMProvider(creds.llmProvider, creds.llmApiKey, creds.fallbackLlmModel!);
-    const stream = await fallback.generateResponseStream(prompt, systemInstruction);
+    const stream = await fallback.generateResponseStream(prompt, systemInstruction, signal);
     void aiConfigService.recordUsage({
       userId,
       source,
@@ -308,23 +357,10 @@ async function queryDocument(
 
     return {
       answer,
-      sources: [],
+      sources: mapSources(matches),
     };
   } catch (error: any) {
-    if (
-      error?.status === 429 ||
-      error?.errorCode === ErrorCodes.TOO_MANY_REQUESTS ||
-      error?.message?.includes('429') ||
-      error?.message?.includes('quota') ||
-      error?.message?.includes('rate limit')
-    ) {
-      const rateLimitAnswer =
-        error?.message ||
-        'AI quota or rate limit exceeded. Please wait a few moments and try again.';
-      await queryHistoryRepository
-        .create({ userId, documentId, question, answer: rateLimitAnswer })
-        .catch(() => {});
-    }
+    await saveRateLimitHistoryIfApplicable(error, { userId, documentId, question });
     throw error;
   }
 }
@@ -338,6 +374,7 @@ async function queryDocumentStream(
   documentId: string,
   userId: string,
   question: string,
+  signal?: AbortSignal,
 ): Promise<{ stream: AsyncGenerator<string, void, unknown>; sources: any[] }> {
   const cleanQuestion = sanitizeUserInput(question);
   if (!cleanQuestion || isPromptInjectionAttempt(cleanQuestion)) {
@@ -404,6 +441,7 @@ async function queryDocumentStream(
       QuerySource.DASHBOARD,
       prompt,
       SINGLE_DOC_SYSTEM_INSTRUCTION,
+      signal,
     );
 
     async function* historyTrackingStream() {
@@ -418,20 +456,7 @@ async function queryDocumentStream(
           yield chunk;
         }
       } catch (streamChunkError: any) {
-        if (
-          streamChunkError?.status === 429 ||
-          streamChunkError?.errorCode === ErrorCodes.TOO_MANY_REQUESTS ||
-          streamChunkError?.message?.includes('429') ||
-          streamChunkError?.message?.includes('quota') ||
-          streamChunkError?.message?.includes('rate limit')
-        ) {
-          const rateLimitAnswer =
-            streamChunkError?.message ||
-            'AI quota or rate limit exceeded. Please wait a few moments and try again.';
-          await queryHistoryRepository
-            .create({ userId, documentId, question, answer: rateLimitAnswer })
-            .catch(() => {});
-        }
+        await saveRateLimitHistoryIfApplicable(streamChunkError, { userId, documentId, question });
         throw streamChunkError;
       } finally {
         if (fullAnswer.trim().length > 0) {
@@ -446,23 +471,10 @@ async function queryDocumentStream(
 
     return {
       stream: historyTrackingStream(),
-      sources: [],
+      sources: mapSources(matches),
     };
   } catch (error: any) {
-    if (
-      error?.status === 429 ||
-      error?.errorCode === ErrorCodes.TOO_MANY_REQUESTS ||
-      error?.message?.includes('429') ||
-      error?.message?.includes('quota') ||
-      error?.message?.includes('rate limit')
-    ) {
-      const rateLimitAnswer =
-        error?.message ||
-        'AI quota or rate limit exceeded. Please wait a few moments and try again.';
-      await queryHistoryRepository
-        .create({ userId, documentId, question, answer: rateLimitAnswer })
-        .catch(() => {});
-    }
+    await saveRateLimitHistoryIfApplicable(error, { userId, documentId, question });
     throw error;
   }
 }
@@ -496,7 +508,7 @@ async function queryUserDocuments(
     const matches = await ragRepository.findSimilarChunksByUser(userId, queryEmbedding, topK);
 
     if (matches.length === 0) {
-      const fallbackAnswer = "I couldn't find that information in your uploaded documents.";
+      const fallbackAnswer = ErrMessages.notFoundInUserDocuments;
       await queryHistoryRepository
         .create({ userId, documentId: null, question, answer: fallbackAnswer, source })
         .catch(() => {});
@@ -528,29 +540,15 @@ async function queryUserDocuments(
 
     return {
       answer,
-      sources: matches.map((match) => ({
-        document_id: match.document_id,
-        document_name: match.document_name,
-        page_number: match.page_number,
-        content: match.content,
-        similarity: match.similarity,
-      })),
+      sources: mapSources(matches),
     };
   } catch (error: any) {
-    if (
-      error?.status === 429 ||
-      error?.errorCode === ErrorCodes.TOO_MANY_REQUESTS ||
-      error?.message?.includes('429') ||
-      error?.message?.includes('quota') ||
-      error?.message?.includes('rate limit')
-    ) {
-      const rateLimitAnswer =
-        error?.message ||
-        'AI quota or rate limit exceeded. Please wait a few moments and try again.';
-      await queryHistoryRepository
-        .create({ userId, documentId: null, question, answer: rateLimitAnswer, source })
-        .catch(() => {});
-    }
+    await saveRateLimitHistoryIfApplicable(error, {
+      userId,
+      documentId: null,
+      question,
+      source,
+    });
     throw error;
   }
 }
@@ -563,6 +561,7 @@ async function queryUserDocumentsStream(
   userId: string,
   question: string,
   source: QuerySource = QuerySource.DASHBOARD,
+  signal?: AbortSignal,
 ): Promise<{ stream: AsyncGenerator<string, void, unknown>; sources: any[] }> {
   const cleanQuestion = sanitizeUserInput(question);
   if (!cleanQuestion || isPromptInjectionAttempt(cleanQuestion)) {
@@ -584,7 +583,7 @@ async function queryUserDocumentsStream(
     const matches = await ragRepository.findSimilarChunksByUser(userId, queryEmbedding, topK);
 
     if (matches.length === 0) {
-      const fallbackAnswer = "I couldn't find that information in your uploaded documents.";
+      const fallbackAnswer = ErrMessages.notFoundInUserDocuments;
       await queryHistoryRepository
         .create({ userId, documentId: null, question, answer: fallbackAnswer, source })
         .catch(() => {});
@@ -605,6 +604,7 @@ async function queryUserDocumentsStream(
       source,
       prompt,
       MULTI_DOC_SYSTEM_INSTRUCTION,
+      signal,
     );
 
     async function* historyTrackingStream() {
@@ -619,20 +619,12 @@ async function queryUserDocumentsStream(
           yield chunk;
         }
       } catch (streamChunkError: any) {
-        if (
-          streamChunkError?.status === 429 ||
-          streamChunkError?.errorCode === ErrorCodes.TOO_MANY_REQUESTS ||
-          streamChunkError?.message?.includes('429') ||
-          streamChunkError?.message?.includes('quota') ||
-          streamChunkError?.message?.includes('rate limit')
-        ) {
-          const rateLimitAnswer =
-            streamChunkError?.message ||
-            'AI quota or rate limit exceeded. Please wait a few moments and try again.';
-          await queryHistoryRepository
-            .create({ userId, documentId: null, question, answer: rateLimitAnswer, source })
-            .catch(() => {});
-        }
+        await saveRateLimitHistoryIfApplicable(streamChunkError, {
+          userId,
+          documentId: null,
+          question,
+          source,
+        });
         throw streamChunkError;
       } finally {
         if (fullAnswer.trim().length > 0) {
@@ -647,29 +639,15 @@ async function queryUserDocumentsStream(
 
     return {
       stream: historyTrackingStream(),
-      sources: matches.map((match) => ({
-        document_id: match.document_id,
-        document_name: match.document_name,
-        page_number: match.page_number,
-        content: match.content,
-        similarity: match.similarity,
-      })),
+      sources: mapSources(matches),
     };
   } catch (error: any) {
-    if (
-      error?.status === 429 ||
-      error?.errorCode === ErrorCodes.TOO_MANY_REQUESTS ||
-      error?.message?.includes('429') ||
-      error?.message?.includes('quota') ||
-      error?.message?.includes('rate limit')
-    ) {
-      const rateLimitAnswer =
-        error?.message ||
-        'AI quota or rate limit exceeded. Please wait a few moments and try again.';
-      await queryHistoryRepository
-        .create({ userId, documentId: null, question, answer: rateLimitAnswer, source })
-        .catch(() => {});
-    }
+    await saveRateLimitHistoryIfApplicable(error, {
+      userId,
+      documentId: null,
+      question,
+      source,
+    });
     throw error;
   }
 }

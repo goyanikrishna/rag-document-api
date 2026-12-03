@@ -1,3 +1,4 @@
+import { env } from '@/config/env';
 import { AIEmbeddingProvider, AIProvider } from '@/common/enums/ai-config.enum';
 import { TTLCache } from '@/common/utils/ttl-cache';
 
@@ -59,7 +60,7 @@ async function fetchLiveModels(provider: AIProvider, apiKey: string): Promise<ID
   try {
     if (provider === AIProvider.GEMINI) {
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+        `${env.GEMINI_API_BASE_URL}/models?key=${encodeURIComponent(apiKey)}`,
         { signal: controller.signal },
       );
       if (!res.ok) return [];
@@ -80,7 +81,7 @@ async function fetchLiveModels(provider: AIProvider, apiKey: string): Promise<ID
     }
 
     if (provider === AIProvider.ANTHROPIC) {
-      const res = await fetch('https://api.anthropic.com/v1/models', {
+      const res = await fetch(`${env.ANTHROPIC_API_BASE_URL}/models`, {
         headers: {
           'x-api-key': apiKey,
           'anthropic-version': '2023-06-01',
@@ -95,9 +96,9 @@ async function fetchLiveModels(provider: AIProvider, apiKey: string): Promise<ID
     }
 
     const baseMap: Record<string, string> = {
-      [AIProvider.OPENAI]: 'https://api.openai.com/v1/models',
-      [AIProvider.GROQ]: 'https://api.groq.com/openai/v1/models',
-      [AIProvider.OPENROUTER]: 'https://openrouter.ai/api/v1/models',
+      [AIProvider.OPENAI]: `${env.OPENAI_API_BASE_URL}/models`,
+      [AIProvider.GROQ]: `${env.GROQ_API_BASE_URL}/models`,
+      [AIProvider.OPENROUTER]: `${env.OPENROUTER_API_BASE_URL}/models`,
     };
 
     const res = await fetch(baseMap[provider], {

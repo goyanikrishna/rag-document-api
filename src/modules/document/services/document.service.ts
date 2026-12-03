@@ -26,6 +26,16 @@ import {
   IPreparedChunkInput,
 } from '@/modules/document/interfaces/document.interface';
 
+function cleanupUploadedFile(filePath?: string): void {
+  if (filePath && fs.existsSync(filePath)) {
+    try {
+      fs.unlinkSync(filePath);
+    } catch {
+      // Ignore cleanup failure
+    }
+  }
+}
+
 /**
  * Orchestrates the document ingestion pipeline.
  * Parses, cleans, chunks, generates embeddings, and saves the document in PostgreSQL.
@@ -50,13 +60,7 @@ async function uploadAndProcess(file: Express.Multer.File, userId: string): Prom
     fileBuffer = file.buffer || fs.readFileSync(file.path);
     parser = parserFactory.getParser(file.mimetype, file.originalname);
   } catch (preError) {
-    if (file.path && fs.existsSync(file.path)) {
-      try {
-        fs.unlinkSync(file.path);
-      } catch {
-        // Ignore cleanup failure
-      }
-    }
+    cleanupUploadedFile(file.path);
     throw preError;
   }
 
@@ -150,10 +154,11 @@ async function uploadAndProcess(file: Express.Multer.File, userId: string): Prom
     } else if (error?.errorCode === ErrorCodes.TOO_MANY_REQUESTS) {
       await aiConfigService.markKeyStatus(userId, AIKeyStatus.QUOTA_EXCEEDED).catch(() => {});
     }
-    // Mark status as FAILED and record error message
+    // Mark status as FAILED and record error message, then remove leaked file from disk
     await documentRepository
       .updateStatus(document.id, DocumentStatus.FAILED, null, error.message || 'Processing failed')
       .catch(() => {});
+    cleanupUploadedFile(file.path);
     throw error;
   }
 }
@@ -248,10 +253,19 @@ async function getDocumentFile(
   };
 }
 
+async function getDocumentTextContent(id: string, userId: string): Promise<{ text: string }> {
+  const { filePath, mimeType, originalName } = await getDocumentFile(id, userId);
+  const buffer = fs.readFileSync(filePath);
+  const parser = parserFactory.getParser(mimeType, originalName);
+  const parsed = await parser.parse(buffer);
+  return { text: parsed.text };
+}
+
 export default {
   uploadAndProcess,
   getAllDocuments,
   getDocumentById,
   getDocumentFile,
+  getDocumentTextContent,
   deleteDocument,
 };

@@ -77,7 +77,7 @@ async function formatConfigResponse(
     embedding_key_last4: config?.embeddingKeyLast4 ?? null,
     key_status: (config?.keyStatus as AIKeyStatus) ?? AIKeyStatus.ACTIVE,
     needs_reindex: mismatchedCount > 0,
-    platform_fallback_enabled: env.ALLOW_PLATFORM_FALLBACK,
+    platform_fallback_enabled: false,
   };
 }
 
@@ -119,11 +119,13 @@ async function upsertConfig(
     input.embedding_provider ??
     (caps.supports_embeddings
       ? (provider as unknown as AIEmbeddingProvider)
-      : ((existing?.embeddingProvider as AIEmbeddingProvider) ?? AIEmbeddingProvider.GEMINI));
+      : !input.embedding_api_key && !existing?.encryptedEmbeddingKey
+        ? AIEmbeddingProvider.GEMINI
+        : ((existing?.embeddingProvider as AIEmbeddingProvider) ?? AIEmbeddingProvider.GEMINI));
 
   const embeddingModel =
     input.embedding_model ??
-    (input.embedding_provider && input.embedding_provider !== existing?.embeddingProvider
+    (embeddingProvider !== existing?.embeddingProvider
       ? (getProviderCapabilities(embeddingProvider as unknown as AIProvider)
           .default_embedding_model ?? env.GEMINI_EMBEDDING_MODEL)
       : (existing?.embeddingModel ?? env.GEMINI_EMBEDDING_MODEL));
@@ -143,11 +145,25 @@ async function upsertConfig(
     encryptedEmbData = encryptApiKey(input.embedding_api_key);
   }
 
+  const isSwitchingProvider = Boolean(
+    input.provider && existing?.provider && input.provider !== existing.provider,
+  );
+  const hasPrimaryKey =
+    Boolean(encryptedData) || (!isSwitchingProvider && Boolean(existing?.encryptedApiKey));
+
+  if (!hasPrimaryKey) {
+    throw new APIError(
+      ErrMessages.aiKeyRequired,
+      httpStatus.BAD_REQUEST as number,
+      true,
+      ErrorCodes.AI_KEY_REQUIRED,
+    );
+  }
+
   const hasAnyEmbeddingKey =
     Boolean(encryptedEmbData) ||
     Boolean(existing?.encryptedEmbeddingKey) ||
-    (caps.supports_embeddings && (Boolean(encryptedData) || Boolean(existing?.encryptedApiKey))) ||
-    (env.ALLOW_PLATFORM_FALLBACK && Boolean(env.GEMINI_API_KEY));
+    (caps.supports_embeddings && hasPrimaryKey);
 
   if (!hasAnyEmbeddingKey && !caps.supports_embeddings) {
     throw new APIError(
@@ -231,8 +247,6 @@ async function resolveForUser(userId: string): Promise<IResolvedAICredentials> {
   if (config?.encryptedApiKey) {
     llmApiKey = decryptApiKey(config.encryptedApiKey);
     isByok = true;
-  } else if (env.ALLOW_PLATFORM_FALLBACK && env.GEMINI_API_KEY) {
-    llmApiKey = env.GEMINI_API_KEY;
   } else {
     throw new APIError(
       ErrMessages.aiKeyRequired,
@@ -247,12 +261,6 @@ async function resolveForUser(userId: string): Promise<IResolvedAICredentials> {
     embeddingApiKey = decryptApiKey(config.encryptedEmbeddingKey);
   } else if (config?.encryptedApiKey && (llmProvider as string) === (embeddingProvider as string)) {
     embeddingApiKey = llmApiKey;
-  } else if (
-    env.ALLOW_PLATFORM_FALLBACK &&
-    env.GEMINI_API_KEY &&
-    embeddingProvider === AIEmbeddingProvider.GEMINI
-  ) {
-    embeddingApiKey = env.GEMINI_API_KEY;
   } else {
     throw new APIError(
       ErrMessages.embeddingKeyRequired,
